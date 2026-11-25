@@ -101,7 +101,7 @@ _REQUIRED_PARAMS = (
 
 def _write_json(path: Path, obj: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(obj, indent=2, sort_keys=True), encoding="utf-8")
+    path.write_text(json.dumps(obj, indent=2, sort_keys=True), encoding="utf-8", newline="\n")
 
 
 def _read_json(path: Path) -> Any:
@@ -225,8 +225,12 @@ def _stage_splits(root: Path, params: dict[str, Any], out: Path) -> None:
     (out / "manifests").mkdir(parents=True, exist_ok=True)
     for name, result in results.items():
         manifest: SplitManifest = result.manifest
-        (out / "canonical" / f"{name}.json").write_text(manifest.canonical_json(), encoding="utf-8")
-        (out / "manifests" / f"{name}.json").write_text(manifest.to_json(), encoding="utf-8")
+        (out / "canonical" / f"{name}.json").write_text(
+            manifest.canonical_json(), encoding="utf-8", newline="\n"
+        )
+        (out / "manifests" / f"{name}.json").write_text(
+            manifest.to_json(), encoding="utf-8", newline="\n"
+        )
         hashes[name] = manifest.manifest_hash()
     _write_json(out / "folds.json", folds)
     _write_json(out / "manifest_hashes.json", hashes)
@@ -402,7 +406,7 @@ def _stage_artifacts(root: Path, params: dict[str, Any], out: Path) -> None:
     written = build_artifact_set(artifact_dir, inputs)
     lock = environment_lock()
     (root / "environment.lock").write_text(
-        json.dumps(lock, indent=2, sort_keys=True), encoding="utf-8"
+        json.dumps(lock, indent=2, sort_keys=True), encoding="utf-8", newline="\n"
     )
     _write_json(out / "artifact_files.json", {"declared": written, "actual": sorted(p.name for p in artifact_dir.iterdir())})
 

@@ -8,3 +8,10 @@ __pycache__/
 .dvc/cache/
 datasets/raw/
 datasets/curated/
+
+# Reproducibility gate: the COMMITTED baseline under artifacts/repro/committed/ is the
+# reference the gate compares against and must stay in version control. The run output
+# under artifacts/repro/run/ is regenerated on every gate invocation, so committing it
+# would dirty the tree on each run and tempt someone to "fix" a gate failure by
+# committing the new output, which silently destroys the comparison.
+artifacts/repro/run/

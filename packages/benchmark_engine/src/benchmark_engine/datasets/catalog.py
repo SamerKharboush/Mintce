@@ -131,6 +131,7 @@ def save_catalog(entries: list[DatasetEntry], path: str | Path | None = None) ->
     out.write_text(
         yaml.safe_dump([asdict(e) for e in entries], sort_keys=False, allow_unicode=True),
         encoding="utf-8",
+        newline="\n",
     )
     return out
 

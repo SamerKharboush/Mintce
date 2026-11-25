@@ -80,7 +80,7 @@ class ArtifactInputs:
 
 
 def _write_json(path: Path, obj: Any) -> None:
-    path.write_text(json.dumps(obj, indent=2, sort_keys=True), encoding="utf-8")
+    path.write_text(json.dumps(obj, indent=2, sort_keys=True), encoding="utf-8", newline="\n")
 
 
 def build_artifact_set(out_dir: str | Path, inputs: ArtifactInputs) -> list[str]:
@@ -96,7 +96,9 @@ def build_artifact_set(out_dir: str | Path, inputs: ArtifactInputs) -> list[str]
     _write_json(out / "dataset_card.json", inputs.dataset_card or {"status": UNAVAILABLE})
     _write_json(out / "model_cards.json", inputs.model_cards or [{"status": UNAVAILABLE}])
     (out / "protocol.yaml").write_text(
-        json.dumps(inputs.protocol or {"status": UNAVAILABLE}, indent=2), encoding="utf-8"
+        json.dumps(inputs.protocol or {"status": UNAVAILABLE}, indent=2),
+        encoding="utf-8",
+        newline="\n",
     )
     _write_json(out / "split_manifest.json", inputs.split_manifest or {"status": UNAVAILABLE})
     _write_json(out / "metrics.json", inputs.metrics or {"status": UNAVAILABLE})
@@ -116,6 +118,7 @@ def build_artifact_set(out_dir: str | Path, inputs: ArtifactInputs) -> list[str]
         if inputs.report_md is not None
         else f"# Benchmark report\n\n{REPORT_PLACEHOLDER}\n",
         encoding="utf-8",
+        newline="\n",
     )
     return list(ARTIFACT_FILENAMES)
 
