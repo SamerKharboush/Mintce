@@ -1,0 +1,141 @@
+# Dataset catalog (ticket 09, spec §3, bp §3.3). No network in this run: nothing here is
+# frozen. "[NEEDS VERIFICATION]" is a schema-valid value, not a missing field. URL, release,
+# checksum, download timestamp, data version and licence stay placeholder wherever the spec
+# or blueprint does not state them. Do not fill by guessing.
+- key: egfr_ic50
+  dataset_name: "EGFR wild-type IC50 (ChEMBL 37)"
+  source: "ChEMBL"
+  source_url: "[NEEDS VERIFICATION]"
+  release: "37"
+  licence: "CC BY-SA 3.0"
+  download_timestamp: "[NEEDS VERIFICATION]"
+  checksum: "[NEEDS VERIFICATION]"
+  data_version: "[NEEDS VERIFICATION]"
+  preprocessing_version: "1.0.0"
+  intended_use: "Primary EGFR WT biochemical IC50/pIC50 regression benchmark; not a safety claim."
+  curation_version: "1.0.0"
+  standardisation_version: "1.0.0"
+  provenance: "ChEMBL 37; target CHEMBL203; primary assay CHEMBL5736995; replication assay CHEMBL3705421 (spec 3.1, bp 3.3)."
+  schema: "activity_id, molecule_chembl_id, parent_molecule_chembl_id, target_chembl_id, assay_chembl_id, document_chembl_id, standard_type, standard_relation, standard_value, standard_units, pchembl_value, assay_type, assay_description, target_organism, target_variant, assay_confidence, data_validity_comment, document_year, source_release"
+  censored_handling: "standard_relation '=' only in primary; '<'/'>' retained with censor flag for sensitivity; never imputed as exact."
+  role: "primary_target_benchmark"
+  documented_observations: "[NEEDS VERIFICATION]"
+  notes: "CC BY-SA share-alike applies to redistribution. ChEMBL calculated properties from commercial software stay outside applicable licence terms (bp 3.3)."
+  frozen: false
+  row_count: null
+  frozen_at: ""
+
+- key: solubility
+  dataset_name: "Aqueous solubility (AqSolDB)"
+  source: "AqSolDB"
+  source_url: "[NEEDS VERIFICATION]"
+  release: "[NEEDS VERIFICATION]"
+  licence: "CC0"
+  download_timestamp: "[NEEDS VERIFICATION]"
+  checksum: "[NEEDS VERIFICATION]"
+  data_version: "[NEEDS VERIFICATION]"
+  preprocessing_version: "1.0.0"
+  intended_use: "Primary aqueous-solubility regression benchmark; evaluation unit stated explicitly (bp 6.1); not a safety claim."
+  curation_version: "1.0.0"
+  standardisation_version: "1.0.0"
+  provenance: "AqSolDB, 9,982 unique compounds (spec 3.2, bp 3.2)."
+  schema: "compound_id, smiles, standard_value, standard_units, source, is_censored"
+  censored_handling: "Flag and exclude from primary regression; sensitivity arm includes them; never imputed as exact."
+  role: "primary_admet_regression"
+  documented_observations: "9982"
+  notes: "Log solubility label with explicit evaluation unit (bp 6.1)."
+  frozen: false
+  row_count: null
+  frozen_at: ""
+
+- key: herg
+  dataset_name: "hERG (TDC)"
+  source: "TDC"
+  source_url: "[NEEDS VERIFICATION]"
+  release: "[NEEDS VERIFICATION]"
+  licence: "[NEEDS VERIFICATION]"
+  download_timestamp: "[NEEDS VERIFICATION]"
+  checksum: "[NEEDS VERIFICATION]"
+  data_version: "[NEEDS VERIFICATION]"
+  preprocessing_version: "1.0.0"
+  intended_use: "Primary hERG binary-classification benchmark; AUPRC mandatory; not a safety claim."
+  curation_version: "1.0.0"
+  standardisation_version: "1.0.0"
+  provenance: "TDC hERG, 648 observations (spec 3.3, bp 2)."
+  schema: "compound_id, smiles, label, assay_id, source"
+  censored_handling: "Not applicable (binary label); class imbalance reported; AUPRC mandatory."
+  role: "primary_admet_classification"
+  documented_observations: "648"
+  notes: "Small-n rule: uncertainty reported with explicit small-sample caveat (bp 2). Licence unknown blocks redistribution only (open-questions 1)."
+  frozen: false
+  row_count: null
+  frozen_at: ""
+
+- key: clearance
+  dataset_name: "Microsomal clearance (TDC Clearance_Microsome_AZ)"
+  source: "TDC"
+  source_url: "[NEEDS VERIFICATION]"
+  release: "[NEEDS VERIFICATION]"
+  licence: "[NEEDS VERIFICATION]"
+  download_timestamp: "[NEEDS VERIFICATION]"
+  checksum: "[NEEDS VERIFICATION]"
+  data_version: "[NEEDS VERIFICATION]"
+  preprocessing_version: "1.0.0"
+  intended_use: "Primary microsomal-clearance regression benchmark; not a safety claim."
+  curation_version: "1.0.0"
+  standardisation_version: "1.0.0"
+  provenance: "TDC Clearance_Microsome_AZ, 1,102 observations (spec 3.4, bp 2)."
+  schema: "compound_id, smiles, standard_value, standard_units, source"
+  censored_handling: "Flag and exclude from primary regression; sensitivity arm includes them; never imputed as exact."
+  role: "primary_admet_regression"
+  documented_observations: "1102"
+  notes: "Licence unknown blocks redistribution only (open-questions 2)."
+  frozen: false
+  row_count: null
+  frozen_at: ""
+
+- key: expansionrx
+  dataset_name: "OpenADMET ExpansionRx"
+  source: "OpenADMET"
+  source_url: "[NEEDS VERIFICATION]"
+  release: "[NEEDS VERIFICATION]"
+  licence: "CC BY 4.0"
+  download_timestamp: "[NEEDS VERIFICATION]"
+  checksum: "[NEEDS VERIFICATION]"
+  data_version: "[NEEDS VERIFICATION]"
+  preprocessing_version: "1.0.0"
+  intended_use: "External ADMET generalisation evaluation only; never merged into training without documented endpoint/unit/overlap reconciliation (spec 3.5)."
+  curation_version: "1.0.0"
+  standardisation_version: "1.0.0"
+  provenance: "OpenADMET ExpansionRx, 15,226 records, nine endpoints (spec 3.5, bp 2, bp 3.2)."
+  schema: "ML-ready table plus raw table preserving out-of-range modifiers"
+  censored_handling: "Raw modifiers preserved; interval-censored sensitivity analysis; never silently dropped."
+  role: "external_evaluation_only"
+  documented_observations: "15226"
+  notes: "CC BY 4.0 attribution required (bp 3.2). Licence recorded in spec but not independently confirmed here (open-questions 3)."
+  frozen: false
+  row_count: null
+  frozen_at: ""
+
+- key: polaris
+  dataset_name: "Polaris single-lab sets"
+  source: "Polaris"
+  source_url: "[NEEDS VERIFICATION]"
+  release: "[NEEDS VERIFICATION]"
+  licence: "[NEEDS VERIFICATION]"
+  download_timestamp: "[NEEDS VERIFICATION]"
+  checksum: "[NEEDS VERIFICATION]"
+  data_version: "[NEEDS VERIFICATION]"
+  preprocessing_version: "1.0.0"
+  intended_use: "Honest external evaluation alongside TDC (brief 4); not merged into training."
+  curation_version: "1.0.0"
+  standardisation_version: "1.0.0"
+  provenance: "Polaris single-lab-provenance datasets incl. a single-lab Biogen ADME set (spec 3.6, brief 4)."
+  schema: "compound_id, smiles, endpoint, value, unit, lab_provenance, protocol_ref"
+  censored_handling: "Per-source; default flag-and-exclude with sensitivity arm; never imputed as exact."
+  role: "external_evaluation"
+  documented_observations: "[NEEDS VERIFICATION]"
+  notes: "Biogen ADME set identifier [NEEDS VERIFICATION] (open-questions 5). Licence unknown blocks redistribution only (open-questions 4)."
+  frozen: false
+  row_count: null
+  frozen_at: ""

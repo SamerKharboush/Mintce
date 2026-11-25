@@ -1,8 +1,87 @@
+# Phase 1 reproducibility stage set (ticket 11).
+# DVC is not installed in this environment; the same steps run via the plain-Python
+# command in README.md. Each stage reads the previous stage's JSON from artifacts/repro/run.
 stages:
-  # Phase 1 placeholders. No logic yet; later runs add real stages.
-  standardise:
-    cmd: "echo standardise placeholder"
-  featurise:
-    cmd: "echo featurise placeholder"
-  benchmark:
-    cmd: "echo benchmark placeholder"
+  curation:
+    cmd: ".venv/Scripts/python.exe -m benchmark_engine.reproduce.gate --stage curation"
+    deps:
+      - params.yaml
+      - datasets/fixtures/egfr_synthetic.csv
+      - packages/benchmark_engine/src/benchmark_engine/reproduce/gate.py
+      - packages/benchmark_engine/src/benchmark_engine/datasets/curation.py
+    outs:
+      - artifacts/repro/run/curation.json
+
+  splits:
+    cmd: ".venv/Scripts/python.exe -m benchmark_engine.reproduce.gate --stage splits"
+    deps:
+      - params.yaml
+      - artifacts/repro/run/curation.json
+      - packages/benchmark_engine/src/benchmark_engine/reproduce/gate.py
+      - packages/benchmark_engine/src/benchmark_engine/splits
+    outs:
+      - artifacts/repro/run/canonical
+      - artifacts/repro/run/manifests
+      - artifacts/repro/run/folds.json
+      - artifacts/repro/run/manifest_hashes.json
+
+  audit:
+    cmd: ".venv/Scripts/python.exe -m benchmark_engine.reproduce.gate --stage audit"
+    deps:
+      - params.yaml
+      - artifacts/repro/run/curation.json
+      - artifacts/repro/run/folds.json
+      - packages/benchmark_engine/src/benchmark_engine/reproduce/gate.py
+      - packages/benchmark_engine/src/benchmark_engine/leakage/audit.py
+    outs:
+      - artifacts/repro/run/leakage_audit.json
+
+  probe:
+    cmd: ".venv/Scripts/python.exe -m benchmark_engine.reproduce.gate --stage probe"
+    deps:
+      - params.yaml
+      - artifacts/repro/run/curation.json
+      - packages/benchmark_engine/src/benchmark_engine/reproduce/gate.py
+      - packages/benchmark_engine/src/benchmark_engine/contamination/probe.py
+    outs:
+      - artifacts/repro/run/probe.json
+
+  leaderboard:
+    cmd: ".venv/Scripts/python.exe -m benchmark_engine.reproduce.gate --stage leaderboard"
+    deps:
+      - params.yaml
+      - artifacts/repro/run/curation.json
+      - artifacts/repro/run/manifest_hashes.json
+      - packages/benchmark_engine/src/benchmark_engine/reproduce/gate.py
+      - packages/benchmark_engine/src/benchmark_engine/leaderboard/schema.py
+    outs:
+      - artifacts/repro/run/leaderboard.json
+
+  artifacts:
+    cmd: ".venv/Scripts/python.exe -m benchmark_engine.reproduce.gate --stage artifacts"
+    deps:
+      - params.yaml
+      - artifacts/repro/run/curation.json
+      - artifacts/repro/run/leakage_audit.json
+      - artifacts/repro/run/probe.json
+      - artifacts/repro/run/leaderboard.json
+      - configs/datasets/catalog.yaml
+      - packages/benchmark_engine/src/benchmark_engine/reproduce/gate.py
+      - packages/benchmark_engine/src/benchmark_engine/leaderboard/artifacts.py
+    outs:
+      - artifacts/repro/run/artifact_files.json
+      - artifacts/repro/run/artifacts
+      - environment.lock
+
+  verify:
+    cmd: ".venv/Scripts/python.exe -m benchmark_engine.reproduce.gate --stage verify"
+    deps:
+      - params.yaml
+      - artifacts/repro/run/canonical
+      - artifacts/repro/run/manifest_hashes.json
+      - artifacts/repro/run/leakage_audit.json
+      - artifacts/repro/run/probe.json
+      - artifacts/repro/committed
+      - packages/benchmark_engine/src/benchmark_engine/reproduce/gate.py
+    outs:
+      - artifacts/repro/run/gate_result.json

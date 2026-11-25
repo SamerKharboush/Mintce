@@ -1,0 +1,7 @@
+dataset_key,source,licence,status,note
+egfr_ic50,ChEMBL,CC BY-SA 3.0,stated-in-spec,Share-alike applies to redistribution; bp 3.3.
+solubility,AqSolDB,CC0,stated-in-spec,spec 3.2 and bp 3.2.
+herg,TDC,[NEEDS VERIFICATION],unresolved,Blocks redistribution not internal evaluation; open-questions 1.
+clearance,TDC,[NEEDS VERIFICATION],unresolved,Blocks redistribution not internal evaluation; open-questions 2.
+expansionrx,OpenADMET,CC BY 4.0,stated-in-spec-unconfirmed,Attribution required; open-questions 3.
+polaris,Polaris,[NEEDS VERIFICATION],unresolved,Blocks redistribution not internal evaluation; open-questions 4.

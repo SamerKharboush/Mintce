@@ -113,7 +113,7 @@ Common invariants for every dataset:
 ### 3.5 External ADMET (OpenADMET ExpansionRx)
 - Schema: ML-ready table + raw table preserving out-of-range modifiers.
 - Provenance: OpenADMET ExpansionRx, 15,226 records, nine endpoints (bp §2, §3.2).
-- Licence: CC BY 4.0, attribution required (bp §3.2).
+- Licence: CC BY 4.0 **as stated by bp §3.2, not independently confirmed** (open-questions item 3); attribution required. Status is `stated-unconfirmed`, which permits internal evaluation and redistribution under attribution, but the confirmation remains an open item rather than a settled fact.
 - Censored handling: raw modifiers preserved; interval-censored sensitivity analysis;
   never silently dropped.
 - Role: external generalisation only; never merged into training without documented
@@ -139,7 +139,10 @@ Common invariants for every dataset:
    change is a new policy version, never an in-place edit.
 5. Stable compound id derived from versioned structure identity, not row number.
 6. Same input + same policy version + **same software environment** => byte-identical
-   output. The environment is part of the identity: RDKit changes canonical SMILES and
+   output over the **canonical payload**. A split manifest carries `created_at`, so
+   whole-file byte equality is impossible by construction; the canonical payload excludes
+   the timestamp, `manifest_hash` is taken over it, and the reproducibility gate compares
+   that. `created_at` is provenance held outside the compared bytes. The environment is part of the identity: RDKit changes canonical SMILES and
    fingerprint output between releases, so `environment.lock` is a determinism input, not
    just provenance (consistent with the traceability tuple in §10).
 7. Preprocessing (scaler, imputer, featuriser) fitted on train only; test transform is

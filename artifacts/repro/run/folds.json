@@ -1,0 +1,102 @@
+{
+  "cluster": {
+    "test_ids": [
+      "FIX011",
+      "FIX002"
+    ],
+    "train_ids": [
+      "FIX005",
+      "FIX007",
+      "FIX010",
+      "FIX004",
+      "FIX003",
+      "FIX006",
+      "FIX001",
+      "FIX009",
+      "FIX008"
+    ],
+    "validation_ids": [
+      "FIX012"
+    ]
+  },
+  "random": {
+    "test_ids": [
+      "FIX002",
+      "FIX011"
+    ],
+    "train_ids": [
+      "FIX008",
+      "FIX006",
+      "FIX003",
+      "FIX009",
+      "FIX010",
+      "FIX007",
+      "FIX012",
+      "FIX004",
+      "FIX005"
+    ],
+    "validation_ids": [
+      "FIX001"
+    ]
+  },
+  "scaffold": {
+    "test_ids": [
+      "FIX003"
+    ],
+    "train_ids": [
+      "FIX010",
+      "FIX005",
+      "FIX004",
+      "FIX011",
+      "FIX008",
+      "FIX009",
+      "FIX012",
+      "FIX007"
+    ],
+    "validation_ids": [
+      "FIX001",
+      "FIX002",
+      "FIX006"
+    ]
+  },
+  "structural_frontier": {
+    "test_ids": [
+      "FIX005",
+      "FIX008"
+    ],
+    "train_ids": [
+      "FIX003",
+      "FIX002",
+      "FIX001",
+      "FIX012",
+      "FIX006",
+      "FIX007",
+      "FIX009",
+      "FIX010",
+      "FIX011"
+    ],
+    "validation_ids": [
+      "FIX004"
+    ]
+  },
+  "temporal": {
+    "test_ids": [
+      "FIX011",
+      "FIX012"
+    ],
+    "train_ids": [
+      "FIX001",
+      "FIX002",
+      "FIX003",
+      "FIX004",
+      "FIX005",
+      "FIX006",
+      "FIX007",
+      "FIX008",
+      "FIX009"
+    ],
+    "validation_ids": [
+      "FIX010"
+    ]
+  }
+}

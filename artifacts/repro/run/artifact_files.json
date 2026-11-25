@@ -1,0 +1,30 @@
+{
+  "actual": [
+    "calibration_report.json",
+    "confidence_intervals.json",
+    "dataset_card.json",
+    "environment.lock",
+    "leakage_audit.json",
+    "metrics.json",
+    "model_cards.json",
+    "predictions.parquet",
+    "protocol.yaml",
+    "report.md",
+    "risk_coverage.csv",
+    "split_manifest.json"
+  ],
+  "declared": [
+    "dataset_card",
+    "model_cards",
+    "protocol.yaml",
+    "split_manifest",
+    "metrics.json",
+    "predictions.parquet",
+    "confidence_intervals.json",
+    "calibration_report",
+    "risk_coverage.csv",
+    "leakage_audit.json",
+    "environment.lock",
+    "report.md"
+  ]
+}

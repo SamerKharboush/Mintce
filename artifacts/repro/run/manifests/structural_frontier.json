@@ -1,0 +1,20 @@
+{
+  "algorithm": "greedy_frontier_tanimoto_morgan",
+  "created_at": "2026-11-25T22:35:27.327772+00:00",
+  "curation_version": "1.0.0",
+  "cutoff": null,
+  "dataset_version": "synthetic-fixture-v1",
+  "n_test": 2,
+  "n_train": 9,
+  "n_validation": 1,
+  "source_release": "[NEEDS VERIFICATION]",
+  "split_seed": 42,
+  "split_strategy": "structural_frontier",
+  "standardisation_version": "1.0.0",
+  "test_fraction": 0.16666666666666666,
+  "test_ids_hash": "cd1e8bb2262917a5988f66eee8f046b157e704f527ebf03c216b09b290289b69",
+  "train_fraction": 0.75,
+  "train_ids_hash": "3960f67368522ec2fb4d9d2b09fc2064928b9b73c9e8d84141c08fb7a88850c1",
+  "validation_fraction": 0.08333333333333333,
+  "validation_ids_hash": "7a4567aafd1f7eb4988bd2d852856315817743d39ebb88f619f71d295e3a253b"
+}

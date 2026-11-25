@@ -1,0 +1,77 @@
+{
+  "cluster": {
+    "fold": {
+      "contamination_flagged": true,
+      "endpoint": "egfr_pic50",
+      "lookup_error": 0.9030899869919433,
+      "match_rule": "ratio",
+      "metric": "mae",
+      "model_error": 1.3546349804879152,
+      "n_test": 2,
+      "n_train": 9,
+      "split": "cluster",
+      "tolerance": 0.05
+    },
+    "tdc_reference_check": "deferred: the TDC Lipophilicity dataset is not present and cannot be downloaded in this run; no fixture reproduces the published MAE and none is hardcoded"
+  },
+  "random": {
+    "fold": {
+      "contamination_flagged": false,
+      "endpoint": "egfr_pic50",
+      "lookup_error": 2.2577249674798585,
+      "match_rule": "ratio",
+      "metric": "mae",
+      "model_error": 1.3546349804879152,
+      "n_test": 2,
+      "n_train": 9,
+      "split": "random",
+      "tolerance": 0.05
+    },
+    "tdc_reference_check": "deferred: the TDC Lipophilicity dataset is not present and cannot be downloaded in this run; no fixture reproduces the published MAE and none is hardcoded"
+  },
+  "scaffold": {
+    "fold": {
+      "contamination_flagged": false,
+      "endpoint": "egfr_pic50",
+      "lookup_error": 2.1072099696478688,
+      "match_rule": "ratio",
+      "metric": "mae",
+      "model_error": 1.5804074772359016,
+      "n_test": 1,
+      "n_train": 8,
+      "split": "scaffold",
+      "tolerance": 0.05
+    },
+    "tdc_reference_check": "deferred: the TDC Lipophilicity dataset is not present and cannot be downloaded in this run; no fixture reproduces the published MAE and none is hardcoded"
+  },
+  "structural_frontier": {
+    "fold": {
+      "contamination_flagged": false,
+      "endpoint": "egfr_pic50",
+      "lookup_error": 0.7525749891599531,
+      "match_rule": "ratio",
+      "metric": "mae",
+      "model_error": 0.4515449934959719,
+      "n_test": 2,
+      "n_train": 9,
+      "split": "structural_frontier",
+      "tolerance": 0.05
+    },
+    "tdc_reference_check": "deferred: the TDC Lipophilicity dataset is not present and cannot be downloaded in this run; no fixture reproduces the published MAE and none is hardcoded"
+  },
+  "temporal": {
+    "fold": {
+      "contamination_flagged": true,
+      "endpoint": "egfr_pic50",
+      "lookup_error": 1.655664976151896,
+      "match_rule": "ratio",
+      "metric": "mae",
+      "model_error": 1.9566949718158773,
+      "n_test": 2,
+      "n_train": 9,
+      "split": "temporal",
+      "tolerance": 0.05
+    },
+    "tdc_reference_check": "deferred: the TDC Lipophilicity dataset is not present and cannot be downloaded in this run; no fixture reproduces the published MAE and none is hardcoded"
+  }
+}

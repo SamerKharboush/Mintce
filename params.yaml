@@ -1,8 +1,22 @@
-# Phase 1 config values. No logic yet; later runs consume these.
+# Frozen Phase 1 config. Values consumed by benchmark_engine.reproduce.gate (ticket 11).
+# Determinism inputs include the software environment (spec 3.7 invariant 6).
 standardisation_version: "1.0.0"
 featurisation_version: "1.0.0"
+curation_version: "1.0.0"
 morgan_radius: 2
 morgan_bits: 2048
 butina_cutoff: 0.6
 tautomer_charge_policy: "preserve"   # spec 3.7 invariant 4, pinned for v1
 rdkit_version: "2026.9.2"            # determinism input, spec 3.7 invariant 6
+split_seed: 42
+n_seeds: 5                           # spec 5.4, five seeds everywhere
+train_fraction: 0.8
+validation_fraction: 0.1
+dataset_version: "synthetic-fixture-v1"  # fixture only; no real dataset in this run
+source_release: "[NEEDS VERIFICATION]"
+dataset_fixture: "datasets/fixtures/egfr_synthetic.csv"
+near_duplicate_threshold: 0.9
+lookup_match_tolerance: 0.05
+bootstrap_resamples: 200
+bootstrap_seed: 42
+ci_alpha: 0.05

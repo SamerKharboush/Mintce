@@ -79,6 +79,25 @@ class SplitManifest:
         del d["created_at"]
         return d
 
+    def canonical_json(self) -> str:
+        """Canonical serialisation of the compared payload (ticket 11).
+
+        Invariant: includes every config field, id hash and achieved fraction; excludes
+        ``created_at``, the wall-clock timestamp. ``created_at`` stays in ``to_json()``
+        as provenance, outside the compared payload. Same config + same ids => identical
+        bytes here, which is what the reproducibility gate compares.
+        """
+        return json.dumps(self.deterministic_dict(), indent=2, sort_keys=True)
+
+    def manifest_hash(self) -> str:
+        """SHA-256 over :meth:`canonical_json` (ticket 11).
+
+        Invariant: stable across rebuilds, changes when any compared field changes, and
+        never changes because of ``created_at``. This is the value referenced by every
+        leaderboard row's ``split_manifest_hash``.
+        """
+        return hashlib.sha256(self.canonical_json().encode("utf-8")).hexdigest()
+
 
 def build_manifest(
     *,

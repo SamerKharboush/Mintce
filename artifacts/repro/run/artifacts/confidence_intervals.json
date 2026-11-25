@@ -1,0 +1,32 @@
+{
+  "cluster": {
+    "ci_high": 1.3818949189841534,
+    "ci_low": 0.899661589819104,
+    "endpoint": "egfr_pic50",
+    "metric": "mae"
+  },
+  "random": {
+    "ci_high": 1.3818949189841538,
+    "ci_low": 0.8996615898191039,
+    "endpoint": "egfr_pic50",
+    "metric": "mae"
+  },
+  "scaffold": {
+    "ci_high": 1.2312126822656833,
+    "ci_low": 0.5234911624596632,
+    "endpoint": "egfr_pic50",
+    "metric": "mae"
+  },
+  "structural_frontier": {
+    "ci_high": 0.4515449934959719,
+    "ci_low": 0.4515449934959719,
+    "endpoint": "egfr_pic50",
+    "metric": "mae"
+  },
+  "temporal": {
+    "ci_high": 1.9566949718158775,
+    "ci_low": 1.9566949718158775,
+    "endpoint": "egfr_pic50",
+    "metric": "mae"
+  }
+}
