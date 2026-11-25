@@ -1,0 +1,15 @@
+# Dataset card template (ticket 02, bp §6.4).
+# Required fields: dataset_name, source, release, licence, checksum, version, intended_use.
+# Unknown licence: use the literal string "[NEEDS VERIFICATION]" — it blocks redistribution,
+# not internal evaluation, and is a valid value.
+dataset_name: "<dataset name>"
+source: "<data source, e.g. ChEMBL 37>"
+release: "<source release identifier>"
+licence: "[NEEDS VERIFICATION]"
+checksum: "<sha256 of the raw file>"
+version: "1.0.0"
+intended_use: "<what this dataset is for; out-of-scope uses stated>"
+curation_version: "1.0.0"
+standardisation_version: "1.0.0"
+download_timestamp: "<ISO 8601 timestamp>"
+notes: "<censored handling, known caveats>"

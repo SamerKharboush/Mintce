@@ -1,0 +1,8 @@
+stages:
+  # Phase 1 placeholders. No logic yet; later runs add real stages.
+  standardise:
+    cmd: "echo standardise placeholder"
+  featurise:
+    cmd: "echo featurise placeholder"
+  benchmark:
+    cmd: "echo benchmark placeholder"

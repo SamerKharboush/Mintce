@@ -1,0 +1,12 @@
+# Filled example dataset card — round-trips through the validator (ticket 02).
+dataset_name: "AqSolDB solubility"
+source: "AqSolDB"
+release: "2019"
+licence: "CC0"
+checksum: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"
+version: "1.0.0"
+intended_use: "Regression benchmark for aqueous solubility; not for safety claims."
+curation_version: "1.0.0"
+standardisation_version: "1.0.0"
+download_timestamp: "2026-11-25T00:00:00Z"
+notes: "Censored values flagged and excluded from primary regression."

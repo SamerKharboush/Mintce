@@ -1,0 +1,20 @@
+# Filled example model card — round-trips through the validator (ticket 02).
+model_name: "herg-rf-morgan-v1"
+intended_use: "hERG classification baseline; not for safety claims (AGENTS rule 2)."
+endpoint: "herg"
+dataset_version: "tdc-herg-v1"
+splits:
+  - random
+  - scaffold
+  - cluster
+  - temporal
+  - structural-frontier
+calibration_report: "reports/model_cards/herg-rf-morgan-v1/calibration.md"
+applicability_domain_limitations: "Valid only within training chemical space; out-of-domain compounds abstain."
+known_failure_modes: "Activity cliffs unresolved; small-n (648) uncertainty dominates."
+versions:
+  model_version: "1.0.0"
+  standardisation_version: "1.0.0"
+  featurisation_version: "1.0.0"
+pretrained_weight_provenance: "none (random init)"
+licence: "[NEEDS VERIFICATION]"

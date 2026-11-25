@@ -1,0 +1,15 @@
+# Determinism: this project's core invariant is byte-identical output for the same input,
+# policy version and software environment (spec 3.7 invariant 6). Line-ending conversion
+# would break that across machines: a manifest or audit report written with LF and checked
+# out as CRLF has different bytes and therefore a different hash, so the reproducibility
+# gate would fail on Windows and pass on Linux for the same content.
+* text=auto eol=lf
+
+# Binary / generated: never touch.
+*.parquet binary
+*.png binary
+*.jpg binary
+*.pdf binary
+*.db binary
+*.sdf binary
+*.pkl binary

@@ -1,0 +1,10 @@
+[tool.pytest.ini_options]
+testpaths = ["packages", "tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

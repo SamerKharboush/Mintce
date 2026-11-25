@@ -1,0 +1,22 @@
+# Model card template (ticket 02, bp §14).
+# Required: model_name, intended_use, endpoint, dataset_version, splits, calibration_report,
+# applicability_domain_limitations, known_failure_modes, versions.
+model_name: "<model name>"
+intended_use: "<what the model is for; out-of-scope uses stated>"
+endpoint: "<endpoint, e.g. herg | solubility | egfr_ic50 | clearance>"
+dataset_version: "<dataset version this model was trained on>"
+splits:
+  - random
+  - scaffold
+  - cluster
+  - temporal
+  - structural-frontier
+calibration_report: "<path or summary of the calibration report>"
+applicability_domain_limitations: "<where the model is not valid>"
+known_failure_modes: "<documented failure modes>"
+versions:
+  model_version: "1.0.0"
+  standardisation_version: "1.0.0"
+  featurisation_version: "1.0.0"
+pretrained_weight_provenance: "<provenance + hash of any pretrained weights>"
+licence: "[NEEDS VERIFICATION]"

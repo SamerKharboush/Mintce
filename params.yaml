@@ -1,0 +1,8 @@
+# Phase 1 config values. No logic yet; later runs consume these.
+standardisation_version: "1.0.0"
+featurisation_version: "1.0.0"
+morgan_radius: 2
+morgan_bits: 2048
+butina_cutoff: 0.6
+tautomer_charge_policy: "preserve"   # spec 3.7 invariant 4, pinned for v1
+rdkit_version: "2026.9.2"            # determinism input, spec 3.7 invariant 6
