@@ -9,6 +9,9 @@ description = "Trust evaluation: dataset/model cards, metrics, calibration, leak
 requires-python = ">=3.12"
 dependencies = [
     "jsonschema>=4.0",
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "scikit-learn>=1.5",
     "pyyaml>=6.0",
 ]
 

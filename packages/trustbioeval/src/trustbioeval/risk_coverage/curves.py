@@ -18,6 +18,7 @@ def risk_coverage_curve(
     y_prob: np.ndarray,
     *,
     n_points: int = 100,
+    weights: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Compute risk-coverage curve.
 
@@ -26,6 +27,9 @@ def risk_coverage_curve(
     y_true : binary labels (0/1).
     y_prob : predicted probabilities.
     n_points : number of coverage points.
+    weights : optional non-negative sample weights. When supplied, coverage and risk
+        become weighted fractions. This is an extension needed by the shift-aware
+        calibration job (spec §4.4); ``weights=None`` preserves the original path.
 
     Returns
     -------
@@ -58,9 +62,23 @@ def risk_coverage_curve(
 
     coverages = np.linspace(1.0 / n_points, 1.0, n_points)
     risks = np.empty(n_points, dtype=float)
-    for i, cov in enumerate(coverages):
-        k = max(1, int(np.ceil(cov * len(y_sorted))))
-        risks[i] = float(errors[:k].mean())
+    if weights is None:
+        for i, cov in enumerate(coverages):
+            k = max(1, int(np.ceil(cov * len(y_sorted))))
+            risks[i] = float(errors[:k].mean())
+    else:
+        w = np.asarray(weights, dtype=float)[order]
+        if w.ndim != 1 or len(w) != len(errors):
+            raise ValueError("weights must be a 1-D array matching y_true")
+        if not np.all(np.isfinite(w)) or np.any(w < 0.0) or w.sum() <= 0.0:
+            raise ValueError("weights must be finite, non-negative and not all zero")
+        w_total = float(w.sum())
+        cum_w = np.cumsum(w) / w_total
+        cum_weighted_errors = np.cumsum(w * errors) / w_total
+        for i, cov in enumerate(coverages):
+            k = int(np.searchsorted(cum_w, cov, side="left")) + 1
+            k = min(k, len(errors))
+            risks[i] = float(cum_weighted_errors[k - 1] / cum_w[k - 1])
 
     # Enforce monotonicity: risk must be non-decreasing. By construction it should be,
     # but numerical edge cases (ties in confidence) could produce tiny inversions.

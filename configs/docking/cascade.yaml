@@ -1,0 +1,12 @@
+protein_structure:
+  pdb_id: "1M17"
+  target_identifier: "CHEMBL203"
+  target_variant: "wild-type"
+  structure_version: "1M17-v1"
+
+cascade:
+  input_size: 10000
+  retention: [10000, 1000, 300, 50]
+  gpu_hour_budget: 2.14
+  boltz2_seconds_per_compound: 20.0
+  boltzina_speedup_upper_bound: 11.8

@@ -12,6 +12,10 @@ dependencies = [
     # rather than reimplementing them, so the dependency is declared, not assumed.
     "chemops",
     "trustbioeval",
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "scikit-learn>=1.5",
+    "lightgbm>=4.0",
 ]
 
 [tool.setuptools.packages.find]

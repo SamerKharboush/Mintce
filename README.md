@@ -3,6 +3,21 @@
 Evidence-first molecular discovery platform. Long-form product thinking: `blueprint.md`.
 Frozen engineering spec: `.scratch/flagship-spec/spec.md`.
 
+## Implementation status
+
+- Phase 1: evaluation harness, five splits, leakage audit and reproducibility gate.
+- Phase 2: dataset catalog and licence/censorship contracts.
+- Phase 5: temperature scaling, weighted conformal prediction, applicability domain and
+  first-class abstention objects are implemented in `trustbioeval`.
+- Phase 6-8: structure registry, four-tier cascade budget, pose acceptance, Pareto ranking,
+  P1-P5 predicates, job state machine and FastAPI contract surfaces are implemented.
+- Phase 3-4: classical Ridge/RF families and the frozen model ladder registry are
+  available; Chemprop/CheMeleon execution still requires the external weight/runtime
+  artifacts and is never represented by fabricated metrics.
+- Phase 9: Docker Compose and the Next.js dashboard shell are provided. Real data
+  acquisition, GPU worker deployment and external model execution remain gated artifacts,
+  not local guesses.
+
 **Phase 1 state.** Chemistry (`chemops`), five-way splits, leakage audit, lookup probe,
 metrics (`trustbioeval`), leaderboard, dataset catalog and reproducibility gate are built.
 No real dataset is present and this run has no network. The rebuild below uses the labelled
