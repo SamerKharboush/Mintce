@@ -18,6 +18,8 @@ import numpy as np
 from rdkit import Chem
 from rdkit.Chem import Descriptors, rdMolDescriptors
 
+from chemops.fingerprints import MORGAN_BITS
+
 #: Ordered descriptor names. Order is the column order of ``descriptor_matrix`` and is part of
 #: the featurisation policy; do not reorder without bumping the featurisation version.
 DESCRIPTOR_NAMES: list[str] = [
@@ -74,15 +76,26 @@ def compute_descriptors(mol: Chem.Mol) -> dict[str, float]:
     }
 
 
-def descriptor_matrix(mols: list[Chem.Mol]) -> tuple[np.ndarray, list[str]]:
+def descriptor_matrix(
+    mols: list[Chem.Mol], *, scope: str = "curated"
+) -> tuple[np.ndarray, list[str]]:
     """Stack descriptors into ``(n_mols, n_descriptors)`` float array.
 
-    Invariant: column order matches ``DESCRIPTOR_NAMES`` exactly; deterministic.
+    ``scope`` is the versioned, deterministic descriptor set (spec §3.7 invariant 6).
+    ``"curated"`` is the spec §4.2 named set carried in ``DESCRIPTOR_NAMES`` — 11 columns as
+    shipped, so any caller that needs a count reads it from the returned ``names`` rather
+    than assuming a number (the spec's "+217" is *not* asserted here). An unknown scope
+    raises rather than silently returning a narrower matrix.
+
+    Invariant: column order matches the returned names exactly; deterministic.
     """
+    if scope != "curated":
+        raise ValueError(f"Unknown descriptor scope: {scope!r}")
+    names: list[str] = list(DESCRIPTOR_NAMES)
     if not mols:
-        return np.empty((0, len(DESCRIPTOR_NAMES)), dtype=float), list(DESCRIPTOR_NAMES)
-    rows = [[compute_descriptors(m)[name] for name in DESCRIPTOR_NAMES] for m in mols]
-    return np.asarray(rows, dtype=float), list(DESCRIPTOR_NAMES)
+        return np.empty((0, len(names)), dtype=float), names
+    rows = [[compute_descriptors(m)[name] for name in names] for m in mols]
+    return np.asarray(rows, dtype=float), names
 
 
 def missing_descriptor_report(mols: list[Chem.Mol]) -> dict[str, list[int]]:
@@ -110,17 +123,42 @@ class Featuriser:
 
     The featurisation version is recorded so output identity is versioned alongside the
     standardisation policy.
+
+    ``fp_scope`` / ``descriptor_scope`` are named, versioned feature-set scopes
+    (spec §3.7 invariant 6): they are recorded in ``column_spec`` and an unknown one raises,
+    so a narrower matrix can never be produced silently.
     """
 
     featurisation_version: str = "1.0.0"
     with_descriptors: bool = True
     imputer_fill: float = 0.0
+    fp_scope: str = "morgan"
+    descriptor_scope: str = "curated"
     _fitted: bool = field(default=False, init=False)
     _desc_mean: np.ndarray | None = field(default=None, init=False)
     _desc_scale: np.ndarray | None = field(default=None, init=False)
+    _descriptor_names: list[str] = field(default_factory=list, init=False)
+
+    def column_spec(self) -> dict[str, object]:
+        """Recorded identity of the produced feature matrix.
+
+        Invariant: every column count is measured from what was actually produced, so a
+        caller can report the descriptor width instead of assuming it.
+        """
+        return {
+            "featurisation_version": self.featurisation_version,
+            "with_descriptors": self.with_descriptors,
+            "imputer_fill": self.imputer_fill,
+            "fp_scope": self.fp_scope,
+            "fp_bits": MORGAN_BITS,
+            "descriptor_scope": self.descriptor_scope,
+            "descriptor_names": list(self._descriptor_names),
+            "n_descriptors": len(self._descriptor_names),
+        }
 
     def _descriptor_block(self, mols: list[Chem.Mol]) -> np.ndarray:
-        mat, _ = descriptor_matrix(mols)
+        mat, names = descriptor_matrix(mols, scope=self.descriptor_scope)
+        self._descriptor_names = list(names)
         # Impute missing with a fixed, recorded fill value (no data-derived imputation).
         return np.where(np.isfinite(mat), mat, self.imputer_fill)
 
@@ -149,8 +187,9 @@ class Featuriser:
             raise RuntimeError("Featuriser.transform called before fit")
         from chemops.fingerprints import fingerprint_matrix
 
-        fp = fingerprint_matrix(mols, kind="bit").astype(float)
+        fp = fingerprint_matrix(mols, kind="bit", scope=self.fp_scope).astype(float)
         if not self.with_descriptors:
+            self._descriptor_names = []
             return fp
         block = self._descriptor_block(mols)
         scaled = (block - self._desc_mean) / self._desc_scale

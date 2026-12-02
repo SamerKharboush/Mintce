@@ -86,8 +86,8 @@ class LeaderboardRow:
     seed: int
     metric: str
     value: float
-    ci_low: float
-    ci_high: float
+    ci_low: float | None
+    ci_high: float | None
     n_train: int
     n_test: int
     applicability_domain_summary: str
@@ -105,6 +105,12 @@ class LeaderboardRow:
             )
         if not (0.0 <= self.abstention_coverage <= 1.0):
             raise ValueError("abstention_coverage must be in [0, 1]")
+        if (self.ci_low is None) != (self.ci_high is None):
+            raise ValueError(
+                "LeaderboardRow rejected: ci_low and ci_high must both be a measured "
+                "interval or both be None (an honestly unavailable interval), never one "
+                f"of each; got {self.ci_low!r}, {self.ci_high!r}"
+            )
 
     def to_dict(self) -> dict[str, Any]:
         return {col: getattr(self, col) for col in LEADERBOARD_COLUMNS}
@@ -130,26 +136,30 @@ class SeedSeries:
     dataset_version: str
     split_manifest_hash: str
     per_seed: list[float]
-    ci_low: float
-    ci_high: float
+    ci_low: float | None
+    ci_high: float | None
     aggregation: SeedAggregation
+    seed_ids: list[int] | None = None
 
     def to_rows(self) -> list[LeaderboardRow]:
         """One row per seed (spec §5.4: per-seed values retained).
 
-        Invariant: the row's ``seed`` is the seed's index and ``value`` is that seed's
+        Invariant: the row's ``seed`` is that seed's real ID when ``seed_ids`` was carried
+        (Phase 3 always passes 42-46), otherwise its index; ``value`` is that seed's
         measured metric; ``ci_low``/``ci_high`` are the aggregate interval, identical
-        across the seed rows of one series.
+        across the seed rows of one series (``None`` when no interval could be honestly
+        estimated).
         """
         rows: list[LeaderboardRow] = []
         for seed_idx, seed_value in enumerate(self.per_seed):
+            seed = self.seed_ids[seed_idx] if self.seed_ids else seed_idx
             rows.append(
                 LeaderboardRow(
                     endpoint=self.endpoint,
                     split=self.split,
                     model=self.model,
                     model_version=self.model_version,
-                    seed=seed_idx,
+                    seed=seed,
                     metric=self.metric,
                     value=float(seed_value),
                     ci_low=self.ci_low,
@@ -192,37 +202,6 @@ def build_leaderboard(
     return rows
 
 
-    def to_rows(self) -> list[LeaderboardRow]:
-        """One row per seed (spec §5.4: per-seed values retained).
-
-        Invariant: the row's ``seed`` is the seed's index and ``value`` is that seed's
-        measured metric; ``ci_low``/``ci_high`` are the aggregate interval, identical
-        across the seed rows of one series.
-        """
-        rows: list[LeaderboardRow] = []
-        for seed_idx, seed_value in enumerate(self.per_seed):
-            rows.append(
-                LeaderboardRow(
-                    endpoint=self.endpoint,
-                    split=self.split,
-                    model=self.model,
-                    model_version=self.model_version,
-                    seed=seed_idx,
-                    metric=self.metric,
-                    value=float(seed_value),
-                    ci_low=self.ci_low,
-                    ci_high=self.ci_high,
-                    n_train=self.n_train,
-                    n_test=self.n_test,
-                    applicability_domain_summary=self.applicability_domain_summary,
-                    abstention_coverage=self.abstention_coverage,
-                    dataset_version=self.dataset_version,
-                    split_manifest_hash=self.split_manifest_hash,
-                )
-            )
-        return rows
-
-
 def aggregate_series(
     *,
     endpoint: str,
@@ -237,11 +216,12 @@ def aggregate_series(
     dataset_version: str,
     split_manifest_hash: str,
     per_seed: list[float],
-    ci_low: float,
-    ci_high: float,
+    ci_low: float | None,
+    ci_high: float | None,
+    seed_ids: list[int] | None = None,
 ) -> SeedSeries:
     """Aggregate five-seed values with the existing helper (spec §5.4)."""
-    agg = aggregate_seeds(per_seed)
+    agg = aggregate_seeds(per_seed, seed_ids=seed_ids)
     return SeedSeries(
         endpoint=endpoint,
         split=split,
@@ -258,8 +238,10 @@ def aggregate_series(
         ci_low=ci_low,
         ci_high=ci_high,
         aggregation=agg,
+        seed_ids=None if seed_ids is None else list(seed_ids),
     )
 
 
 def leaderboard_to_json(rows: list[LeaderboardRow]) -> str:
-    return json.dumps([r.to_dict() for r in rows], indent=2)
+    """Strict JSON: a non-finite bound is written as ``null``, never as ``NaN``."""
+    return json.dumps([r.to_dict() for r in rows], indent=2, allow_nan=False)

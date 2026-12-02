@@ -80,7 +80,12 @@ class ArtifactInputs:
 
 
 def _write_json(path: Path, obj: Any) -> None:
-    path.write_text(json.dumps(obj, indent=2, sort_keys=True), encoding="utf-8", newline="\n")
+    # Strict JSON: no NaN/Infinity tokens in any artifact.
+    path.write_text(
+        json.dumps(obj, indent=2, sort_keys=True, allow_nan=False),
+        encoding="utf-8",
+        newline="\n",
+    )
 
 
 def build_artifact_set(out_dir: str | Path, inputs: ArtifactInputs) -> list[str]:
@@ -96,7 +101,7 @@ def build_artifact_set(out_dir: str | Path, inputs: ArtifactInputs) -> list[str]
     _write_json(out / "dataset_card.json", inputs.dataset_card or {"status": UNAVAILABLE})
     _write_json(out / "model_cards.json", inputs.model_cards or [{"status": UNAVAILABLE}])
     (out / "protocol.yaml").write_text(
-        json.dumps(inputs.protocol or {"status": UNAVAILABLE}, indent=2),
+        json.dumps(inputs.protocol or {"status": UNAVAILABLE}, indent=2, allow_nan=False),
         encoding="utf-8",
         newline="\n",
     )

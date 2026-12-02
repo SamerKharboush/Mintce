@@ -101,7 +101,12 @@ _REQUIRED_PARAMS = (
 
 def _write_json(path: Path, obj: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(obj, indent=2, sort_keys=True), encoding="utf-8", newline="\n")
+    # Strict JSON: no NaN/Infinity tokens in any gate artifact.
+    path.write_text(
+        json.dumps(obj, indent=2, sort_keys=True, allow_nan=False),
+        encoding="utf-8",
+        newline="\n",
+    )
 
 
 def _read_json(path: Path) -> Any:
@@ -406,7 +411,7 @@ def _stage_artifacts(root: Path, params: dict[str, Any], out: Path) -> None:
     written = build_artifact_set(artifact_dir, inputs)
     lock = environment_lock()
     (root / "environment.lock").write_text(
-        json.dumps(lock, indent=2, sort_keys=True), encoding="utf-8", newline="\n"
+        json.dumps(lock, indent=2, sort_keys=True, allow_nan=False), encoding="utf-8", newline="\n"
     )
     _write_json(out / "artifact_files.json", {"declared": written, "actual": sorted(p.name for p in artifact_dir.iterdir())})
 

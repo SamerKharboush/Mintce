@@ -24,6 +24,56 @@ No real dataset is present and this run has no network. The rebuild below uses t
 synthetic fixture `datasets/fixtures/egfr_synthetic.csv`; it proves the harness is wired,
 not that ChEMBL/TDC/AqSolDB/ExpansionRx/Polaris have been acquired or frozen.
 
+## Phase 3: baseline model ladder runner
+
+Entry point (`packages/benchmark_engine/src/benchmark_engine/models/runner.py`):
+
+```python
+from pathlib import Path
+from benchmark_engine.models import LadderRunner, LabelledTable, write_ladder_artifacts
+
+def evaluate(table: LabelledTable, out_dir: Path) -> None:
+    # A table represents one endpoint, target variant, and assay type.
+    runner = LadderRunner(task=table.task)  # dataset version is taken from the table
+    evaluation = runner.run(table)
+    write_ladder_artifacts(evaluation, out_dir)
+```
+
+Behaviour:
+
+- **Five splits, five seeds.** The runner builds each fold only through the existing
+  `benchmark_engine.splits` engine at the spec §5.1 nominal 80/10/10 fractions (grouping may
+  shift the achieved counts, which is recorded per row as `n_train`/`n_test`), and trains every
+  available rung on exactly five distinct seeds (default 42–46); any other seed count or a
+  repeated seed is refused. Per-seed values are retained through the leaderboard's own
+  `SeedSeries`, and every row references the measured split manifest hash.
+- **Train-only preprocessing.** Featurisation is fitted on the train molecules only; the
+  recorded train statistics are compared after the test transform and the run aborts if a
+  transform moved them (spec §3.7 invariant 7). Splits failing the leakage audit abort the run.
+- **Metrics and intervals.** Metric values come from `trustbioeval.metrics` only. Every metric's
+  interval is a grouped bootstrap over held-out compounds clustered by standardised parent; each
+  draw recomputes the metric from labels and predictions for every seed, then averages over the
+  five seeds. ECE is recomputed from labels and positive-class probabilities. Undefined bootstrap
+  draws (for example one-class AUROC/AUPRC resamples) make the interval unavailable with an
+  explicit reason; unavailable bounds are JSON `null`, never `NaN`. Undefined metric values are
+  likewise recorded with a reason rather than silently dropped.
+- **Unfiltered coverage.** Phase 3 applies no abstention gate and evaluates every prediction, so
+  the leaderboard records `abstention_coverage=1.0`; this is not a selective-prediction result.
+- **Unavailable rungs are facts, not rows.** `gbdt-maplight-gin`, `chemprop-v2-random` and
+  `chemprop-v2-chemeleon` are probed for their runtime/artifacts and recorded as
+  `UnavailableRung` records with the reason; they never appear as leaderboard rows and their
+  model cards carry no metrics. `ridge` is a regression baseline and is recorded as skipped on
+  classification endpoints rather than substituted.
+- **Artifacts.** `write_ladder_artifacts` writes `ladder_leaderboard.json`,
+  `ladder_metrics.json`, per-seed held-out `ladder_predictions.json`,
+  `unavailable_rungs.json` and one YAML card per
+  (endpoint, model) under `model_cards/`, each validated against
+  `trustbioeval.cards.MODEL_CARD_SCHEMA`.
+- **Synthetic-fixture caveat.** Running this over `datasets/fixtures/egfr_synthetic.csv`
+  demonstrates the protocol. Every card is marked `demonstration_only: true` and no model
+  score is ever a safety or promising claim (AGENTS rules 1–4): the folds are tiny, and a
+  favourable MAE on the synthetic fixture says nothing about a real endpoint.
+
 ## Reproduce Phase 1 (Windows)
 
 From **cmd.exe**:

@@ -70,8 +70,8 @@ class SplitManifest:
 
     def to_json(self) -> str:
         """Serialise to JSON. Two manifests with same config+seed produce identical output
-        (except ``created_at``)."""
-        return json.dumps(self.to_dict(), indent=2, sort_keys=True)
+        (except ``created_at``). Strict JSON: no ``NaN`` token can be emitted."""
+        return json.dumps(self.to_dict(), indent=2, sort_keys=True, allow_nan=False)
 
     def deterministic_dict(self) -> dict[str, Any]:
         """Dict excluding ``created_at`` — for the determinism test."""
@@ -87,7 +87,7 @@ class SplitManifest:
         as provenance, outside the compared payload. Same config + same ids => identical
         bytes here, which is what the reproducibility gate compares.
         """
-        return json.dumps(self.deterministic_dict(), indent=2, sort_keys=True)
+        return json.dumps(self.deterministic_dict(), indent=2, sort_keys=True, allow_nan=False)
 
     def manifest_hash(self) -> str:
         """SHA-256 over :meth:`canonical_json` (ticket 11).

@@ -59,12 +59,21 @@ def count_fingerprint(mol: Chem.Mol, n_bits: int = MORGAN_BITS, radius: int = MO
     return arr
 
 
-def fingerprint_matrix(mols: list[Chem.Mol], kind: str = "bit") -> np.ndarray:
+def fingerprint_matrix(
+    mols: list[Chem.Mol], kind: str = "bit", *, scope: str = "morgan"
+) -> np.ndarray:
     """Stack fingerprints for a list of molecules into a 2-D array.
+
+    ``scope`` names the fingerprint set deterministically and version-pinned
+    (spec §3.7 invariant 6): ``"morgan"`` returns the Morgan bit block alone;
+    ``"full"`` appends nothing today but is the anchor a new block must extend. An unknown
+    scope raises rather than silently returning a narrower matrix.
 
     Invariant: deterministic row order follows input order; dimensions are
     ``(len(mols), MORGAN_BITS)``.
     """
+    if scope not in ("morgan", "full"):
+        raise ValueError(f"Unknown fingerprint scope: {scope!r}")
     if kind == "bit":
         rows = [morgan_fingerprint(m) for m in mols]
     elif kind == "count":
