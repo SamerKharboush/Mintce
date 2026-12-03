@@ -2,6 +2,7 @@
 
 Evidence-first molecular discovery platform. Long-form product thinking: `blueprint.md`.
 Frozen engineering spec: `.scratch/flagship-spec/spec.md`.
+Build, run and gate commands: [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md).
 
 ## Implementation status
 

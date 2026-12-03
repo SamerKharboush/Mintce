@@ -10,10 +10,11 @@ from __future__ import annotations
 import random
 from collections import defaultdict
 
-from benchmark_engine.splits.base import SplitResult
-from benchmark_engine.splits.manifest import build_manifest
 from chemops.scaffolds import is_acyclic, scaffold_smiles
 from rdkit import Chem
+
+from benchmark_engine.splits.base import SplitResult
+from benchmark_engine.splits.manifest import build_manifest
 
 
 def scaffold_split(

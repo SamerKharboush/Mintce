@@ -22,14 +22,17 @@ import csv
 import hashlib
 import json
 import shutil
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import yaml
+from chemops.fingerprints import morgan_fingerprint
+from chemops.standardize import standardise
 from rdkit import Chem
+from trustbioeval.cards import validate_dataset_card
+from trustbioeval.statistics.bootstrap import bootstrap_ci
 
 from benchmark_engine.contamination import TrivialLookupProbe
 from benchmark_engine.datasets.catalog import CATALOG_PATH, load_catalog
@@ -50,10 +53,6 @@ from benchmark_engine.splits import (
 )
 from benchmark_engine.splits.base import SplitResult
 from benchmark_engine.splits.manifest import SplitManifest
-from chemops.fingerprints import morgan_fingerprint
-from chemops.standardize import standardise
-from trustbioeval.cards import validate_dataset_card
-from trustbioeval.statistics.bootstrap import bootstrap_ci
 
 STAGES: tuple[str, ...] = (
     "curation",
@@ -530,8 +529,10 @@ def verify_gate(
         (
             "artifacts_complete_with_environment_lock",
             artifacts_ok,
-            f"declared={len(declared)}, expected={len(expected)}, actual={len(actual)}, "
-            f"missing={sorted(expected - set(actual))}, lock={(root / 'environment.lock').is_file()}",
+            (
+                f"declared={len(declared)}, expected={len(expected)}, actual={len(actual)}, "
+                f"missing={sorted(expected - set(actual))}, lock={(root / 'environment.lock').is_file()}"
+            ),
         )
     )
     return GateResult(checks=tuple(checks))

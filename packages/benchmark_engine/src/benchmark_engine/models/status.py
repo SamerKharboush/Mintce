@@ -21,6 +21,7 @@ from __future__ import annotations
 import importlib.util
 from dataclasses import dataclass, field
 from pathlib import Path
+
 from benchmark_engine.models.ladder import PretrainedWeightRegistry
 
 #: Repository root, from src/benchmark_engine/ -> repo. The same anchor catalog.py uses.
@@ -84,8 +85,10 @@ def chemeleon_weight_registration() -> dict[str, object]:
     if not path.is_file():
         record["status"] = "unverified"
         record["reasons"] = [
-            f"artifact unavailable: {CHEMELEON_PROVENANCE['artifact_path']} is not present "
-            "in the repository, and no weight file is downloaded or fabricated here"
+            (
+                f"artifact unavailable: {CHEMELEON_PROVENANCE['artifact_path']} is not present "
+                "in the repository, and no weight file is downloaded or fabricated here"
+            )
         ]
         return record
     record["artifact_present"] = True
@@ -100,15 +103,19 @@ def chemeleon_weight_registration() -> dict[str, object]:
     if recorded is None:
         record["status"] = "unverified"
         record["reasons"] = [
-            "artifact present but no provenance sha256 is recorded, so the measured content "
-            "hash cannot be verified; record the hash with the artifact (spec §8 A1)"
+            (
+                "artifact present but no provenance sha256 is recorded, so the measured content "
+                "hash cannot be verified; record the hash with the artifact (spec §8 A1)"
+            )
         ]
         return record
     if artifact_hash != recorded:
         record["status"] = "hash_mismatch"
         record["reasons"] = [
-            "artifact present but its measured sha256 does not match the recorded provenance "
-            "hash; the rung top cannot be initialised from an unverified weight file"
+            (
+                "artifact present but its measured sha256 does not match the recorded provenance "
+                "hash; the rung top cannot be initialised from an unverified weight file"
+            )
         ]
         return record
     record["status"] = "verified"
@@ -211,8 +218,8 @@ _REQUIRED: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("artifact", "artifacts/models/chemeleon/chemeleon.pt",
          "CheMeleon pretrained-weight artifact is not present in the repository"),
         ("registry", "chemprop-v2-chemeleon",
-         "CheMeleon pretrained-weight registration is not verified: no artifact and a "
-         "verified SHA-256 content hash are required before this rung can run (spec §8 A1)"),
+         ("CheMeleon pretrained-weight registration is not verified: no artifact and a "
+          "verified SHA-256 content hash are required before this rung can run (spec §8 A1)")),
     ),
 }
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
 from trustbioeval.statistics import N_SEEDS, aggregate_seeds, bootstrap_ci
 
 

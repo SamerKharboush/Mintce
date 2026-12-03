@@ -2,10 +2,8 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
 from trustbioeval.abstention import classification_decision, regression_decision
-from trustbioeval.applicability import DomainThresholds
-from trustbioeval.applicability import tanimoto_similarity
+from trustbioeval.applicability import DomainThresholds, tanimoto_similarity
 from trustbioeval.calibration import (
     CalibrationSet,
     ValidationSet,

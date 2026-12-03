@@ -8,6 +8,7 @@ from discovery_engine.cascade import (
     run_cascade,
     summarize_cascade_telemetry,
 )
+from discovery_engine.pose import PoseValidation
 from discovery_engine.predicates import (
     AxisVerdict,
     CompoundEvidence,
@@ -18,7 +19,6 @@ from discovery_engine.predicates import (
     validate_label_key,
 )
 from discovery_engine.ranking import ParetoRanker
-from discovery_engine.pose import PoseValidation
 from discovery_engine.state import JobState, JobStateMachine, ScreenState
 from discovery_engine.structure import (
     AssetStatus,
@@ -29,15 +29,14 @@ from discovery_engine.structure import (
 )
 
 __all__ = [
-    "AxisVerdict",
     "AssetStatus",
+    "AxisVerdict",
     "CascadeBudget",
     "CascadeConfig",
     "CascadeResult",
     "CascadeTier",
     "CascadeTierTelemetry",
     "CompoundEvidence",
-    "evaluate_compound_evidence",
     "JobState",
     "JobStateMachine",
     "OverallVerdict",
@@ -48,6 +47,7 @@ __all__ = [
     "StructureReadiness",
     "StructureRecord",
     "ToolStatus",
+    "evaluate_compound_evidence",
     "meet",
     "no_safety_claim",
     "probe_structure_readiness",

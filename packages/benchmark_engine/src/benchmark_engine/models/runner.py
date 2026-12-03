@@ -39,13 +39,34 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any
 
 import numpy as np
 import yaml
+from chemops.descriptors import (
+    DESCRIPTOR_NAMES,
+    DESCRIPTOR_SCOPE_CURATED,
+    DESCRIPTOR_SCOPE_RDKIT_217,
+    RDKIT_DESCRIPTOR_NAMES,
+    Featuriser,
+)
+from chemops.fingerprints import MORGAN_BITS, fingerprint_matrix
+from chemops.standardize import STANDARDISATION_VERSION
 from rdkit import Chem
+from trustbioeval.cards import NEEDS_VERIFICATION, validate_model_card
+from trustbioeval.metrics import (
+    auprc,
+    auroc,
+    brier_score,
+    expected_calibration_error,
+    mae,
+    rmse,
+    spearman,
+)
+from trustbioeval.statistics import aggregate_seeds
 
 from benchmark_engine.leaderboard.schema import SeedSeries, aggregate_series, build_leaderboard
 from benchmark_engine.leakage.audit import LeakageAudit, audit_split
@@ -78,26 +99,6 @@ from benchmark_engine.splits import (
     temporal_split,
 )
 from benchmark_engine.splits.base import SplitResult
-from chemops.descriptors import (
-    DESCRIPTOR_NAMES,
-    DESCRIPTOR_SCOPE_CURATED,
-    DESCRIPTOR_SCOPE_RDKIT_217,
-    RDKIT_DESCRIPTOR_NAMES,
-    Featuriser,
-)
-from chemops.fingerprints import MORGAN_BITS, fingerprint_matrix
-from chemops.standardize import STANDARDISATION_VERSION
-from trustbioeval.cards import NEEDS_VERIFICATION, validate_model_card
-from trustbioeval.metrics import (
-    auprc,
-    auroc,
-    brier_score,
-    expected_calibration_error,
-    mae,
-    rmse,
-    spearman,
-)
-from trustbioeval.statistics import aggregate_seeds
 
 #: Split names in spec §5.1 order.
 SPLIT_ORDER: tuple[str, ...] = ("random", "scaffold", "cluster", "temporal", "structural_frontier")
@@ -165,8 +166,10 @@ SKIPPED_BY_TASK: dict[str, tuple[tuple[str, str], ...]] = {
     "classification": (
         (
             "ridge",
-            "ridge is the spec §4.1 rank-1 regression baseline; no logistic substitute was "
-            "invented for it (honest absence, not a fabricated linear classifier)",
+            (
+                "ridge is the spec §4.1 rank-1 regression baseline; no logistic substitute was "
+                "invented for it (honest absence, not a fabricated linear classifier)"
+            ),
         ),
     ),
 }
@@ -560,7 +563,7 @@ def _validation_selection(
     fold_blocks: dict[str, tuple[np.ndarray, np.ndarray, int]] = {}
 
     def _validation_blocks(arm: str | None) -> tuple[np.ndarray, np.ndarray, int]:
-        scope = ARM_SCOPE[arm] if arm in ARM_SCOPE else DESCRIPTOR_SCOPE_CURATED
+        scope = ARM_SCOPE.get(arm, DESCRIPTOR_SCOPE_CURATED)
         if scope not in fold_blocks:
             fold_blocks[scope] = _fit_preprocessing(
                 fold.train_mols, validation_mols, scope
@@ -779,8 +782,10 @@ def _grouped_ci(
         return (
             None,
             None,
-            "grouped compound resampling needs at least two distinct parent groups; "
-            f"fold has {len(unique)}",
+            (
+                "grouped compound resampling needs at least two distinct parent groups; "
+                f"fold has {len(unique)}"
+            ),
         )
     group_indices = [np.where(groups == g)[0] for g in unique]
     rng = np.random.RandomState(boot_seed)
@@ -813,9 +818,11 @@ def _grouped_ci(
         return (
             None,
             None,
-            f"{undefined_draws} of {n_bootstrap} bootstrap draws are undefined for this "
-            f"metric on this fold (e.g. a one-class resample for AUROC/AUPRC or a "
-            "degenerate resample for Spearman); no interval is reported",
+            (
+                f"{undefined_draws} of {n_bootstrap} bootstrap draws are undefined for this "
+                "metric on this fold (e.g. a one-class resample for AUROC/AUPRC or a "
+                "degenerate resample for Spearman); no interval is reported"
+            ),
         )
     arr = np.asarray(drawn, dtype=float)
     return (
@@ -1200,7 +1207,7 @@ class LadderRunner:
 
 
 def _fold_blocks(
-    fold: "_Fold",
+    fold: _Fold,
     arm: str | None,
     cache: dict[str, tuple[np.ndarray, np.ndarray, int]],
 ) -> tuple[np.ndarray, np.ndarray, int]:
@@ -1209,14 +1216,14 @@ def _fold_blocks(
     Every scope is fitted on the fold's TRAIN molecules only; caching per scope means the
     +217 block is built once per fold, never once per model.
     """
-    scope = ARM_SCOPE[arm] if arm in ARM_SCOPE else DESCRIPTOR_SCOPE_CURATED
+    scope = ARM_SCOPE.get(arm, DESCRIPTOR_SCOPE_CURATED)
     if scope not in cache:
         cache[scope] = _fold_preprocessing(fold, descriptor_scope=scope)
     return cache[scope]
 
 
 def _fold_preprocessing(
-    fold: "_Fold", descriptor_scope: str = DESCRIPTOR_SCOPE_CURATED
+    fold: _Fold, descriptor_scope: str = DESCRIPTOR_SCOPE_CURATED
 ) -> tuple[np.ndarray, np.ndarray, int]:
     """Fit preprocessing on the fold's TRAIN molecules only; transform test inference-only."""
     return _fit_preprocessing(fold.train_mols, fold.test_mols, descriptor_scope)

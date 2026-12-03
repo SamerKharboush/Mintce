@@ -31,10 +31,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
+from chemops.scaffolds import scaffold_smiles
+from rdkit import Chem
 
 from benchmark_engine.splits.base import SplitResult
-from chemops.scaffolds import is_acyclic, scaffold_smiles
-from rdkit import Chem
 
 #: Similarity at or above which two compounds are reported as near-duplicates.
 #: Named and configurable (the spec leaves the value open). Reporting only -- see module

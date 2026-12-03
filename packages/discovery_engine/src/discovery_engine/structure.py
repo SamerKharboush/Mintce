@@ -43,12 +43,12 @@ class StructureRecord:
             raise ValueError("v1 structure registry is restricted to wild-type EGFR")
         if not self.structure_version.strip():
             raise ValueError("structure_version is required")
-        if self.resolution_angstrom is not None:
-            if isinstance(self.resolution_angstrom, bool) or (
-                not math.isfinite(self.resolution_angstrom)
-                or self.resolution_angstrom <= 0
-            ):
-                raise ValueError("resolution_angstrom must be finite and positive when recorded")
+        if self.resolution_angstrom is not None and (
+            isinstance(self.resolution_angstrom, bool)
+            or not math.isfinite(self.resolution_angstrom)
+            or self.resolution_angstrom <= 0
+        ):
+            raise ValueError("resolution_angstrom must be finite and positive when recorded")
         for field_name in (
             "structure_sha256",
             "native_ligand_sha256",

@@ -12,10 +12,41 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install packages (editable)
+          cache: pip
+          cache-dependency-path: |
+            packages/*/pyproject.toml
+      - name: Install packages and dev extra
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e packages/chemops -e packages/trustbioeval -e packages/benchmark_engine -e packages/discovery_engine
-          python -m pip install pytest pytest-cov
+          python -m pip install -e packages/chemops -e packages/trustbioeval -e packages/benchmark_engine -e "packages/discovery_engine[dev]"
       - name: Run tests
         run: python -m pytest -q
+      - name: Run reproducibility gate
+        run: python -m benchmark_engine.reproduce.gate
+      - name: Lint Python
+        run: python -m ruff check packages apps
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install web dependencies
+        working-directory: apps/web
+        run: npm ci
+      - name: Build web app
+        working-directory: apps/web
+        run: npm run build
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build API image
+        run: docker build -f apps/api/Dockerfile -t ai-discovery-api:ci .
+      - name: Build web image
+        run: docker build -f apps/web/Dockerfile -t ai-discovery-web:ci .

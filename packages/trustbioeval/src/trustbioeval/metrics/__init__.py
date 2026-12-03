@@ -4,7 +4,7 @@ Every metric tested against known fixtures. Invalid inputs raise with clear mess
 """
 
 from trustbioeval.metrics.calibration import brier_score, expected_calibration_error
-from trustbioeval.metrics.classification import auroc, auprc, mcc
+from trustbioeval.metrics.classification import auprc, auroc, mcc
 from trustbioeval.metrics.regression import mae, r2, rmse, spearman
 
 __all__ = [

@@ -12,7 +12,7 @@ from __future__ import annotations
 import csv
 import hashlib
 from dataclasses import asdict, dataclass, fields, replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -194,7 +194,7 @@ def freeze_entry(
     resolved by the caller. An unresolved source URL stays a placeholder unless resolved.
     """
     checksum, row_count = _measure_raw_file(raw_path)
-    stamp = (now or datetime.now(timezone.utc)).isoformat()
+    stamp = (now or datetime.now(UTC)).isoformat()
     resolved_url = entry.source_url
     if source_url and source_url.strip() and source_url != UNKNOWN:
         resolved_url = source_url

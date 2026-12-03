@@ -5,12 +5,19 @@ services:
       dockerfile: apps/api/Dockerfile
     ports:
       - "8000:8000"
-    environment:
-      REDIS_URL: redis://redis:6379/0
-      DATABASE_URL: postgresql://platform:platform@postgres:5432/platform
-    depends_on:
-      - postgres
-      - redis
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3).status == 200 else 1)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # No DATABASE_URL / REDIS_URL: no persistence or broker code is installed yet.
+    # See docs/DEPLOYMENT.md and the persistence work item before adding them back.
 
   web:
     build:
@@ -20,20 +27,44 @@ services:
       - "3000:3000"
     environment:
       API_BASE_URL: http://api:8000
+    restart: unless-stopped
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
-  postgres:
-    image: postgres:16
-    environment:
-      POSTGRES_DB: platform
-      POSTGRES_USER: platform
-      POSTGRES_PASSWORD: platform
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
+  # postgres and redis are deliberately absent from `docker compose up`. The API has no
+  # persistence or broker code; wiring them here would promise capability that is absent.
+  # They belong to the separate persistence work item, together with DATABASE_URL/REDIS_URL.
+  # postgres:
+  #   image: postgres:16
+  #   environment:
+  #     POSTGRES_DB: platform
+  #     POSTGRES_USER: platform
+  #     POSTGRES_PASSWORD: platform
+  #   volumes:
+  #     - postgres-data:/var/lib/postgresql/data
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "pg_isready -U platform -d platform"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
+  # redis:
+  #   image: redis:7-alpine
+  #   healthcheck:
+  #     test: ["CMD", "redis-cli", "ping"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
 
-  redis:
-    image: redis:7-alpine
-
-volumes:
-  postgres-data:
+# volumes:
+#   postgres-data:

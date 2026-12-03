@@ -9,10 +9,6 @@ from __future__ import annotations
 
 import json
 
-import numpy as np
-import pytest
-from rdkit import Chem
-
 from benchmark_engine.leakage import (
     DEFAULT_NEAR_DUPLICATE_THRESHOLD,
     REPORT_FIELDS,
@@ -22,6 +18,7 @@ from benchmark_engine.leakage import (
 from benchmark_engine.splits import random_split, scaffold_split
 from chemops.fingerprints import morgan_fingerprint
 from chemops.standardize import standardise
+from rdkit import Chem
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -252,9 +249,7 @@ class TestTemporal:
 
         # Train holds a late compound, test an early one -> future in train.
         from benchmark_engine.splits.manifest import build_manifest
-        from benchmark_engine.splits import temporal_split
 
-        base = temporal_split(IDS, YEAR_MAP, seed=42)
         # Force a leaky temporal split: latest compound in train, earliest in test.
         manifest = build_manifest(
             dataset_version="ds-v1", source_release="unknown",

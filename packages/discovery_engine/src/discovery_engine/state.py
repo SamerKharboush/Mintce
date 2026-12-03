@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from enum import Enum
+from typing import ClassVar
 
 
 class JobState(str, Enum):
@@ -24,7 +25,7 @@ class ScreenState(str, Enum):
 
 
 class JobStateMachine:
-    _allowed = {
+    _allowed: ClassVar[dict[JobState, set[JobState]]] = {
         JobState.QUEUED: {JobState.VALIDATING, JobState.CANCELLED},
         JobState.VALIDATING: {JobState.STANDARDIZING, JobState.FAILED, JobState.CANCELLED},
         JobState.STANDARDIZING: {JobState.PREDICTING, JobState.FAILED, JobState.CANCELLED},

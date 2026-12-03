@@ -1,5 +1,4 @@
 import pytest
-
 from discovery_engine import (
     CascadeConfig,
     CascadeTierTelemetry,

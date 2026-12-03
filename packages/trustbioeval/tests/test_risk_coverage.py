@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
 from trustbioeval.risk_coverage import risk_coverage_curve
 
 
@@ -44,7 +43,7 @@ class TestRiskCoverage:
         """Perfect classifier: risk = 0 at all coverages."""
         y_true = np.array([0, 0, 1, 1, 0, 1, 0, 1])
         y_prob = np.array([0.1, 0.2, 0.8, 0.9, 0.15, 0.85, 0.05, 0.95])
-        coverages, risks = risk_coverage_curve(y_true, y_prob, n_points=20)
+        _, risks = risk_coverage_curve(y_true, y_prob, n_points=20)
         for r in risks:
             assert r == 0.0
 
@@ -52,7 +51,7 @@ class TestRiskCoverage:
         """All wrong: risk = 1.0 at all coverages."""
         y_true = np.array([0, 0, 1, 1])
         y_prob = np.array([0.9, 0.8, 0.1, 0.2])
-        coverages, risks = risk_coverage_curve(y_true, y_prob, n_points=20)
+        _, risks = risk_coverage_curve(y_true, y_prob, n_points=20)
         for r in risks:
             assert r == 1.0
 
@@ -60,7 +59,7 @@ class TestRiskCoverage:
         """Coverages span (0, 1]."""
         y_true = np.array([0, 1, 0, 1])
         y_prob = np.array([0.1, 0.9, 0.2, 0.8])
-        coverages, risks = risk_coverage_curve(y_true, y_prob, n_points=50)
+        coverages, _ = risk_coverage_curve(y_true, y_prob, n_points=50)
         assert coverages[0] > 0.0
         assert abs(coverages[-1] - 1.0) < 1e-9
 
@@ -80,7 +79,7 @@ class TestRiskCoverage:
         """
         y_true = np.array([0, 1, 0, 1])
         y_prob = np.array([0.1, 0.9, 0.2, 0.8])
-        coverages, risks = risk_coverage_curve(y_true, y_prob, n_points=10)
+        _, risks = risk_coverage_curve(y_true, y_prob, n_points=10)
         # At full coverage (last point), risk = overall error rate.
         assert abs(risks[-1] - 0.0) < 1e-9
 
@@ -92,5 +91,5 @@ class TestRiskCoverage:
         """
         y_true = np.array([0, 1, 0, 1])
         y_prob = np.array([0.9, 0.1, 0.8, 0.2])
-        coverages, risks = risk_coverage_curve(y_true, y_prob, n_points=10)
+        _, risks = risk_coverage_curve(y_true, y_prob, n_points=10)
         assert abs(risks[-1] - 1.0) < 1e-9

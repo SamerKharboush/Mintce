@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from benchmark_engine.splits.manifest import SplitManifest, build_manifest
+from benchmark_engine.splits.manifest import SplitManifest
 
 
 @dataclass

@@ -9,8 +9,6 @@ import json
 
 import numpy as np
 import pytest
-from rdkit import Chem
-
 from benchmark_engine.splits import (
     DEFAULT_CLUSTER_CUTOFF,
     cluster_split,
@@ -21,7 +19,7 @@ from benchmark_engine.splits import (
     temporal_split,
 )
 from chemops.standardize import standardise
-
+from rdkit import Chem
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -253,7 +251,6 @@ class TestFrontierSplit:
         """Test compounds should be more distant from train than train compounds are
         from each other (the defining property of the frontier split)."""
         from chemops.fingerprints import morgan_fingerprint
-        from rdkit import Chem
 
         result = frontier_split(TEST_IDS, MOL_MAP, seed=42)
         train_fps = [morgan_fingerprint(MOL_MAP[cid]) for cid in result.train_ids]

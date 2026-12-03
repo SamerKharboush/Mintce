@@ -28,9 +28,8 @@ from __future__ import annotations
 import random
 
 import pytest
-from rdkit import Chem, RDLogger
-
 from benchmark_engine.splits import cluster_split
+from rdkit import Chem, RDLogger
 
 RDLogger.DisableLog("rdApp.*")
 
@@ -128,7 +127,6 @@ def test_audit_still_catches_a_genuinely_leaky_cluster_split(data):
     from chemops.fingerprints import morgan_fingerprint
 
     # Two essentially identical molecules: they must cluster together at cutoff 0.6.
-    ids = ["a_dup_one", "b_dup_two", "c_remote"]
     mol_map = {
         "a_dup_one": Chem.MolFromSmiles("c1ccccc1"),
         "b_dup_two": Chem.MolFromSmiles("c1ccccc1"),

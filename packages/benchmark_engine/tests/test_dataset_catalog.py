@@ -12,16 +12,16 @@ from pathlib import Path
 
 import pytest
 import yaml
-from trustbioeval.cards import NEEDS_VERIFICATION, validate_dataset_card
-
 from benchmark_engine.datasets.catalog import (
     CATALOG_PATH,
+    DatasetEntry,
     freeze_entry,
     load_catalog,
     may_redistribute,
     may_use_internally,
     save_catalog,
 )
+from trustbioeval.cards import NEEDS_VERIFICATION, validate_dataset_card
 
 FIXTURE = Path(__file__).resolve().parents[3] / "datasets" / "fixtures" / "egfr_synthetic.csv"
 

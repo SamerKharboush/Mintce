@@ -15,9 +15,11 @@ type ModelInventory = {
   models: ModelAvailability[];
 };
 
-const apiBaseUrl = process.env.API_BASE_URL ?? "http://localhost:8000";
+export const dynamic = "force-dynamic";
 
 async function loadInventory(): Promise<ModelInventory> {
+  // Read at request time in the standalone server, never frozen into the build.
+  const apiBaseUrl = process.env.API_BASE_URL ?? "http://localhost:8000";
   try {
     const response = await fetch(`${apiBaseUrl}/api/v1/models`, { cache: "no-store" });
     if (!response.ok) {

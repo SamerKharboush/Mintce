@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
 from benchmark_engine.contamination import (
     DEFAULT_LOOKUP_MATCH_TOLERANCE,
     TDC_REFERENCE_STATUS,

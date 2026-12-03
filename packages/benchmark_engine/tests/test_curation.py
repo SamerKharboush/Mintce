@@ -10,8 +10,6 @@ import math
 from pathlib import Path
 
 import pytest
-from trustbioeval.cards import NEEDS_VERIFICATION
-
 from benchmark_engine.datasets.curation import (
     CensoredMeasurementError,
     UnitError,
@@ -19,6 +17,7 @@ from benchmark_engine.datasets.curation import (
     load_egfr_csv,
     parse_measurement,
 )
+from trustbioeval.cards import NEEDS_VERIFICATION
 
 FIXTURE = Path(__file__).resolve().parents[3] / "datasets" / "fixtures" / "egfr_synthetic.csv"
 

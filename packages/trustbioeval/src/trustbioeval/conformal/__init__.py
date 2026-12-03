@@ -4,13 +4,13 @@
 shift-aware arm. Both share the same weighted-quantile convention via ``_quantile``.
 """
 
+from trustbioeval.conformal._quantile import weighted_quantile
 from trustbioeval.conformal.split import classification_sets, regression_intervals
 from trustbioeval.conformal.weighted import (
     WeightedConformal,
     kmm_weights,
     label_shift_weights,
 )
-from trustbioeval.conformal._quantile import weighted_quantile
 
 __all__ = [
     "WeightedConformal",

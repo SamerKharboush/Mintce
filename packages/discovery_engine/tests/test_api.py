@@ -4,7 +4,6 @@ from pydantic import ValidationError
 
 from apps.api.main import DossierResponse, TraceabilityTuple, app
 
-
 client = TestClient(app)
 
 

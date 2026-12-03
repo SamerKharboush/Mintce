@@ -139,7 +139,7 @@ def compound_id(policy: StandardisationPolicy, canonical_smiles: str) -> str:
     Invariant: same policy version + same canonical structure => same id, regardless of row
     position. A changed policy version => changed id.
     """
-    digest = hashlib.sha256(f"{policy.policy_string()}|{canonical_smiles}".encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(f"{policy.policy_string()}|{canonical_smiles}".encode()).hexdigest()
     return f"cmp_{digest[:12]}"
 
 

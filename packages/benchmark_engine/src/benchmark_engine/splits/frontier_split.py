@@ -37,15 +37,15 @@ explicit, named, configurable strategy — not a buried heuristic.
 from __future__ import annotations
 
 import random
-from typing import Callable
+from collections.abc import Callable
 
 import numpy as np
+from chemops.fingerprints import MORGAN_BITS, MORGAN_RADIUS
 from rdkit import Chem
 from rdkit.Chem import rdFingerprintGenerator
 
 from benchmark_engine.splits.base import SplitResult
 from benchmark_engine.splits.manifest import build_manifest
-from chemops.fingerprints import MORGAN_BITS, MORGAN_RADIUS
 
 _MORGAN_GEN = rdFingerprintGenerator.GetMorganGenerator(
     radius=MORGAN_RADIUS, fpSize=MORGAN_BITS

@@ -25,11 +25,10 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from rdkit import Chem, RDLogger
-from rdkit.Chem import rdFingerprintGenerator
-
 from benchmark_engine.splits import frontier_split, random_split, scaffold_split
 from chemops.fingerprints import MORGAN_BITS, MORGAN_RADIUS
+from rdkit import Chem, RDLogger
+from rdkit.Chem import rdFingerprintGenerator
 
 RDLogger.DisableLog("rdApp.*")
 
@@ -124,7 +123,7 @@ def _nn_similarities(result, fps) -> list[float]:
 
 
 def test_frontier_test_set_is_further_from_train_than_scaffold(fixture_data):
-    ids, mol_map, parent_map, fps = fixture_data
+    ids, mol_map, _, fps = fixture_data
     frontier_mean = float(np.mean(_nn_similarities(frontier_split(ids, mol_map), fps)))
     scaffold_mean = float(np.mean(_nn_similarities(scaffold_split(ids, mol_map), fps)))
     assert frontier_mean < scaffold_mean, (

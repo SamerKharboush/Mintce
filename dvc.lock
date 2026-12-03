@@ -1,7 +1,7 @@
 schema: '2.0'
 stages:
   curation:
-    cmd: .\.venv\Scripts\python.exe -m benchmark_engine.reproduce.gate --stage curation
+    cmd: python -m benchmark_engine.reproduce.gate --stage curation
     deps:
     - path: datasets/fixtures/egfr_synthetic.csv
       hash: md5
@@ -13,8 +13,8 @@ stages:
       size: 8520
     - path: packages/benchmark_engine/src/benchmark_engine/reproduce/gate.py
       hash: md5
-      md5: 5ec564db6e488c9399cba28e88b382b0
-      size: 24861
+      md5: 9291d73fed6447c977bc5e6da23b17de
+      size: 24886
     - path: params.yaml
       hash: md5
       md5: 6d77bfc8cb3a9a852f909852cabb12d6
@@ -25,7 +25,7 @@ stages:
       md5: 045ded25aee49af3fda0380224221aac
       size: 8855
   splits:
-    cmd: .\.venv\Scripts\python.exe -m benchmark_engine.reproduce.gate --stage splits
+    cmd: python -m benchmark_engine.reproduce.gate --stage splits
     deps:
     - path: artifacts/repro/run/curation.json
       hash: md5
@@ -33,12 +33,12 @@ stages:
       size: 8855
     - path: packages/benchmark_engine/src/benchmark_engine/reproduce/gate.py
       hash: md5
-      md5: 5ec564db6e488c9399cba28e88b382b0
-      size: 24861
+      md5: 9291d73fed6447c977bc5e6da23b17de
+      size: 24886
     - path: packages/benchmark_engine/src/benchmark_engine/splits
       hash: md5
-      md5: 7b4eaa3fd13a48cb44d7e92312a5b127.dir
-      size: 63346
+      md5: d4f62ba6be840d38673035bf640ac957.dir
+      size: 63235
       nfiles: 16
     - path: params.yaml
       hash: md5
@@ -60,11 +60,11 @@ stages:
       size: 420
     - path: artifacts/repro/run/manifests
       hash: md5
-      md5: da75c271e587af3b72300930747e6922.dir
+      md5: 362056e365480575fa5e36b5ecf9afb7.dir
       size: 3778
       nfiles: 5
   audit:
-    cmd: .\.venv\Scripts\python.exe -m benchmark_engine.reproduce.gate --stage audit
+    cmd: python -m benchmark_engine.reproduce.gate --stage audit
     deps:
     - path: artifacts/repro/run/curation.json
       hash: md5
@@ -76,12 +76,12 @@ stages:
       size: 1465
     - path: packages/benchmark_engine/src/benchmark_engine/leakage/audit.py
       hash: md5
-      md5: 870d5c23b9a75815f8977de38c78bebe
-      size: 16090
+      md5: 4e8bfad383a2522014a9ffdd25ad7e8f
+      size: 16078
     - path: packages/benchmark_engine/src/benchmark_engine/reproduce/gate.py
       hash: md5
-      md5: 5ec564db6e488c9399cba28e88b382b0
-      size: 24861
+      md5: 9291d73fed6447c977bc5e6da23b17de
+      size: 24886
     - path: params.yaml
       hash: md5
       md5: 6d77bfc8cb3a9a852f909852cabb12d6
@@ -92,20 +92,21 @@ stages:
       md5: 9c2d716cde4e41ed59af5e752c8e602a
       size: 7372
   probe:
-    cmd: .\.venv\Scripts\python.exe -m benchmark_engine.reproduce.gate --stage probe
+    cmd: python -m benchmark_engine.reproduce.gate --stage probe
     deps:
     - path: artifacts/repro/run/curation.json
       hash: md5
       md5: 045ded25aee49af3fda0380224221aac
       size: 8855
-    - path: packages/benchmark_engine/src/benchmark_engine/contamination/probe.py
+    - path: 
+        packages/benchmark_engine/src/benchmark_engine/contamination/probe.py
       hash: md5
-      md5: aa1a4dd17872f6159edfbf24040f7285
-      size: 8949
+      md5: 0fa0626a3003f5e78a2c43fa6a3f5aec
+      size: 8937
     - path: packages/benchmark_engine/src/benchmark_engine/reproduce/gate.py
       hash: md5
-      md5: 5ec564db6e488c9399cba28e88b382b0
-      size: 24861
+      md5: 9291d73fed6447c977bc5e6da23b17de
+      size: 24886
     - path: params.yaml
       hash: md5
       md5: 6d77bfc8cb3a9a852f909852cabb12d6
@@ -116,7 +117,7 @@ stages:
       md5: c352aa0e564c26918a0d8446031df1ab
       size: 2620
   leaderboard:
-    cmd: .\.venv\Scripts\python.exe -m benchmark_engine.reproduce.gate --stage leaderboard
+    cmd: python -m benchmark_engine.reproduce.gate --stage leaderboard
     deps:
     - path: artifacts/repro/run/curation.json
       hash: md5
@@ -132,8 +133,8 @@ stages:
       size: 8969
     - path: packages/benchmark_engine/src/benchmark_engine/reproduce/gate.py
       hash: md5
-      md5: 5ec564db6e488c9399cba28e88b382b0
-      size: 24861
+      md5: 9291d73fed6447c977bc5e6da23b17de
+      size: 24886
     - path: params.yaml
       hash: md5
       md5: 6d77bfc8cb3a9a852f909852cabb12d6
@@ -144,7 +145,7 @@ stages:
       md5: 3464ae4ac0839d806350ede5261dfdf5
       size: 13862
   artifacts:
-    cmd: .\.venv\Scripts\python.exe -m benchmark_engine.reproduce.gate --stage artifacts
+    cmd: python -m benchmark_engine.reproduce.gate --stage artifacts
     deps:
     - path: artifacts/repro/run/curation.json
       hash: md5
@@ -166,14 +167,15 @@ stages:
       hash: md5
       md5: e7759f9bfd5b7926f8a51a94f4a93d4c
       size: 6803
-    - path: packages/benchmark_engine/src/benchmark_engine/leaderboard/artifacts.py
+    - path: 
+        packages/benchmark_engine/src/benchmark_engine/leaderboard/artifacts.py
       hash: md5
       md5: 9972f1f5c1e3d1c91c5e1a1a40285347
       size: 5411
     - path: packages/benchmark_engine/src/benchmark_engine/reproduce/gate.py
       hash: md5
-      md5: 5ec564db6e488c9399cba28e88b382b0
-      size: 24861
+      md5: 9291d73fed6447c977bc5e6da23b17de
+      size: 24886
     - path: params.yaml
       hash: md5
       md5: 6d77bfc8cb3a9a852f909852cabb12d6
@@ -185,11 +187,11 @@ stages:
       size: 620
     - path: artifacts/repro/run/artifacts
       hash: md5
-      md5: b9ec574b6fe53ca2e056a4c3ab628e23.dir
-      size: 40292
+      md5: b6d8be69967cc12ea63e7b9599c3dc41.dir
+      size: 40312
       nfiles: 12
   verify:
-    cmd: .\.venv\Scripts\python.exe -m benchmark_engine.reproduce.gate --stage verify
+    cmd: python -m benchmark_engine.reproduce.gate --stage verify
     deps:
     - path: artifacts/repro/committed
       hash: md5
@@ -215,8 +217,8 @@ stages:
       size: 2620
     - path: packages/benchmark_engine/src/benchmark_engine/reproduce/gate.py
       hash: md5
-      md5: 5ec564db6e488c9399cba28e88b382b0
-      size: 24861
+      md5: 9291d73fed6447c977bc5e6da23b17de
+      size: 24886
     - path: params.yaml
       hash: md5
       md5: 6d77bfc8cb3a9a852f909852cabb12d6

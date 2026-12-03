@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import numpy as np
 from sklearn.linear_model import LinearRegression, LogisticRegression
-
 from trustbioeval.conformal import (
     WeightedConformal,
     classification_sets,

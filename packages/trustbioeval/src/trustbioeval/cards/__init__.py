@@ -8,7 +8,6 @@ must not force a wrong answer (spec §3, ticket 02).
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import yaml

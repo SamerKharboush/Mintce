@@ -1,7 +1,6 @@
 """Tests for chemops SMILES parsing (spec §10 chemistry acceptance)."""
 
 import pytest
-
 from chemops.smiles import is_valid_smiles, parse_smiles
 
 

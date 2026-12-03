@@ -23,8 +23,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-import numpy as np
 import lightgbm as lgb
+import numpy as np
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.linear_model import Ridge
 from sklearn.preprocessing import LabelEncoder
@@ -137,7 +137,7 @@ class MeanMajorityEstimator:
         self.classes_: np.ndarray | None = None
         self.class_prior_: np.ndarray | None = None
 
-    def fit(self, X: np.ndarray, y: np.ndarray) -> "MeanMajorityEstimator":
+    def fit(self, X: np.ndarray, y: np.ndarray) -> MeanMajorityEstimator:
         X, y = _as_arrays(X, y)
         if len(X) == 0:
             raise ValueError("MeanMajorityEstimator.fit requires at least one row")

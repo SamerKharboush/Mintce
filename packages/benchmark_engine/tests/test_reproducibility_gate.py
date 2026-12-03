@@ -14,9 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-import pytest
 import yaml
-
 from benchmark_engine.reproduce.gate import (
     SPLITS,
     load_params,
@@ -91,7 +89,7 @@ class TestManifestCanonicalisation:
 class TestGateCanPass:
     def test_frozen_config_rebuild_matches_baseline(self, tmp_path: Path) -> None:
         root = _prepare_root(tmp_path)
-        params, out, (stages, result) = _run(root)
+        _, out, (stages, result) = _run(root)
         assert stages == ["curation", "splits", "audit", "probe", "leaderboard", "artifacts"]
         assert result.failures == []
         assert result.passed is True

@@ -17,8 +17,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from rdkit import Chem
-
+from benchmark_engine.datasets.curation import load_egfr_csv
 from benchmark_engine.models.ladder import ModelLadder
 from benchmark_engine.models.runner import (
     SELECTION_SPLIT,
@@ -32,9 +31,9 @@ from benchmark_engine.models.runner import (
     write_ladder_artifacts,
 )
 from benchmark_engine.models.status import unavailable_models
-from benchmark_engine.datasets.curation import load_egfr_csv
 from chemops.descriptors import DESCRIPTOR_NAMES, RDKIT_DESCRIPTOR_NAMES
 from chemops.standardize import standardise
+from rdkit import Chem
 from trustbioeval.cards import load_and_validate_model_card, validate_model_card
 
 REPO = Path(__file__).resolve().parents[3]
@@ -328,7 +327,7 @@ class TestTrainOnlyPreprocessing:
             train, test, n_desc = original(train_mols, test_mols)
             return train, test, n_desc
 
-        import chemops.descriptors as descriptors
+        from chemops import descriptors
 
         class LeakingFeaturiser(descriptors.Featuriser):
             def transform(self, mols):
@@ -546,7 +545,7 @@ class TestStrictJsonArtifacts:
             text = (tmp_path / name).read_text(encoding="utf-8")
             assert "NaN" not in text and "Infinity" not in text
             # json.loads rejects NaN by default only with parse_constant; use it to be sure.
-            json.loads(text, parse_constant=lambda c: (_ for _ in ()).throw(
+            json.loads(text, parse_constant=lambda c, name=name: (_ for _ in ()).throw(
                 AssertionError(f"non-standard token {c} in {name}")
             ))
 
@@ -683,7 +682,7 @@ class TestUndefinedMetricsAreRecorded:
             (t.split, t.model, t.metric) for t in regression_run.targets
         }
         for record in regression_run.undefined_series:
-            assert "reason" in record and record["reason"]
+            assert record.get("reason")
         # The complement of what was measured on a fold is explained by undefined_series.
         for split in SPLIT_ORDER:
             for metric in ("mae", "rmse", "spearman"):

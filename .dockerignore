@@ -1,9 +1,14 @@
 .git/
+.dvc/
 .venv/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
 **/node_modules/
 **/.next/
 **/__pycache__/
-.dvc/cache/
+**/*.pyc
+**/tests/
 artifacts/repro/run/
-datasets/raw/
-datasets/curated/
+artifacts/repro/committed/
+datasets/

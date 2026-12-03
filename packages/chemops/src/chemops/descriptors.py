@@ -207,7 +207,7 @@ class Featuriser:
         # Impute missing with a fixed, recorded fill value (no data-derived imputation).
         return np.where(np.isfinite(mat), mat, self.imputer_fill)
 
-    def fit(self, mols: list[Chem.Mol]) -> "Featuriser":
+    def fit(self, mols: list[Chem.Mol]) -> Featuriser:
         """Fit imputer/scaler statistics on TRAIN molecules only.
 
         Invariant: statistics derive exclusively from the molecules passed here. A later

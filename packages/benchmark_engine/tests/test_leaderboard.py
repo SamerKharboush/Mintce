@@ -11,14 +11,12 @@ import json
 from pathlib import Path
 
 import pytest
-
 from benchmark_engine.leaderboard import (
     ARTIFACT_FILENAMES,
     LEADERBOARD_COLUMNS,
     SPLIT_DIFFICULTY_ORDER,
     LeaderboardRow,
     aggregate_series,
-    build_artifact_set,
     build_leaderboard,
     environment_lock,
     write_artifact_set,

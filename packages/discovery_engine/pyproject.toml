@@ -7,7 +7,22 @@ name = "discovery-engine"
 version = "0.1.0"
 description = "Evidence-traceable structure-aware discovery engine."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    # apps/api/main.py is the FastAPI surface that consumes this package; versions
+    # follow environment.lock, which is a determinism input (spec §3.7 item 6).
+    "fastapi>=0.165.0",
+    "pydantic>=2.14.4",
+    "uvicorn>=0.54.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff==0.17.6",
+    # Starlette 1.10's TestClient imports httpx2 in this environment; httpx is absent.
+    "httpx2>=2.16.2",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

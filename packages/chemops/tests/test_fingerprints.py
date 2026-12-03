@@ -1,7 +1,6 @@
 """Tests for chemops fingerprints — determinism and dimensions (spec §4.2, §10)."""
 
 import numpy as np
-
 from chemops.fingerprints import (
     MORGAN_BITS,
     MORGAN_RADIUS,

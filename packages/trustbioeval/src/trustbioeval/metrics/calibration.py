@@ -11,8 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 
-
-from ._validation import (  # noqa: E402
+from ._validation import (
     validate_labels as _validate_labels,
 )
 from ._validation import (

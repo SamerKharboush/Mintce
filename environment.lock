@@ -152,6 +152,7 @@
   "rich": "15.0.0",
   "rpds-py": "2026.9.1",
   "ruamel.yaml": "0.19.1",
+  "ruff": "0.17.6",
   "scikit-learn": "1.9.1",
   "scipy": "1.18.1",
   "scmrepo": "3.6.2",

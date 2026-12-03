@@ -11,8 +11,6 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from rdkit import Chem
-
 from benchmark_engine.models.ladder import (
     FEATURE_DESCRIPTORS,
     MODEL_LADDER,
@@ -33,6 +31,7 @@ from benchmark_engine.models.status import (
     unavailable_models,
 )
 from chemops.descriptors import DESCRIPTOR_NAMES, Featuriser
+from rdkit import Chem
 
 SMILES = [
     "CC(=O)Oc1ccccc1C(=O)O",           # aspirin
@@ -214,8 +213,11 @@ class TestArmA:
         )
 
     def test_rdkit_217_arm_uses_the_installed_descriptor_functions(self) -> None:
-        from chemops.descriptors import DESCRIPTOR_SCOPE_RDKIT_217, descriptor_matrix
-        from chemops.descriptors import RDKIT_DESCRIPTOR_NAMES
+        from chemops.descriptors import (
+            DESCRIPTOR_SCOPE_RDKIT_217,
+            RDKIT_DESCRIPTOR_NAMES,
+            descriptor_matrix,
+        )
 
         mols = MOLS
         block, names = descriptor_matrix(mols, scope=DESCRIPTOR_SCOPE_RDKIT_217)
@@ -387,7 +389,7 @@ class TestUnavailableRungs:
     def test_chemeleon_registration_verifies_measured_hash(self, tmp_path, monkeypatch) -> None:
         import hashlib
 
-        import benchmark_engine.models.status as status
+        from benchmark_engine.models import status
 
         artifact = tmp_path / "artifacts" / "models" / "chemeleon" / "chemeleon.pt"
         artifact.parent.mkdir(parents=True)

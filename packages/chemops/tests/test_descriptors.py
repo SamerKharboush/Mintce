@@ -1,7 +1,6 @@
 """Tests for chemops descriptors and the train-only featuriser (spec §4.2, §10, invariant 7)."""
 
 import numpy as np
-
 from chemops.descriptors import (
     DESCRIPTOR_NAMES,
     DESCRIPTOR_SCOPE_RDKIT_217,

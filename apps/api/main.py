@@ -4,9 +4,6 @@ from datetime import datetime
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, status
-from pydantic import BaseModel, Field, FiniteFloat, field_validator, model_validator
-
 from benchmark_engine.models.ladder import MODEL_LADDER
 from benchmark_engine.models.status import availability_for
 from discovery_engine.predicates import (
@@ -15,7 +12,8 @@ from discovery_engine.predicates import (
     evaluate_compound_evidence,
 )
 from discovery_engine.state import JobState, JobStateMachine
-
+from fastapi import FastAPI, HTTPException, status
+from pydantic import BaseModel, Field, FiniteFloat, field_validator, model_validator
 
 app = FastAPI(title="Molecular Intelligence & Discovery Platform", version="0.1.0")
 
@@ -226,8 +224,21 @@ def health_live() -> dict[str, str]:
 
 
 @app.get("/health/ready")
-def health_ready() -> dict[str, str]:
-    return {"status": "ready"}
+def health_ready() -> dict[str, object]:
+    # Readiness is scoped to the in-process API only. No persistence, broker, worker,
+    # model inference or docking runtime is installed; the response says so explicitly.
+    return {
+        "status": "ready",
+        "scope": "in-process only",
+        "state": "in-process",
+        "persistence": "not installed",
+        "workers": "not installed",
+        "inference": "not installed",
+        "libraries": len(_libraries),
+        "jobs": len(_jobs),
+        "screenings": len(_screenings),
+        "benchmarks": len(_benchmarks),
+    }
 
 
 @app.post("/api/v1/screenings", response_model=ScreeningJob)

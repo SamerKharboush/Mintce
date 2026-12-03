@@ -8,3 +8,12 @@ addopts = "-ra"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.ruff.lint]
+# Malformed external YAML/JSON/dataclass payloads are reported as ValueError across
+# this repo. TRY004 would change that validation contract for a cosmetic difference.
+ignore = ["TRY004"]
+
+[tool.ruff.lint.per-file-ignores]
+# is_valid_smiles() promises never to raise, so any RDKit parse failure is caught.
+"packages/chemops/src/chemops/smiles.py" = ["BLE001"]

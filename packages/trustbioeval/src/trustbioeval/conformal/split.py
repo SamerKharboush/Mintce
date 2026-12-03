@@ -15,7 +15,11 @@ from dataclasses import dataclass
 import numpy as np
 
 from trustbioeval.conformal._quantile import weighted_quantile
-from trustbioeval.metrics._validation import validate_labels, validate_probabilities, validate_scores
+from trustbioeval.metrics._validation import (
+    validate_labels,
+    validate_probabilities,
+    validate_scores,
+)
 
 
 @dataclass(frozen=True)

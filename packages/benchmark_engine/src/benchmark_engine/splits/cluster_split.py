@@ -11,14 +11,13 @@ from __future__ import annotations
 
 import random
 
-import numpy as np
+from chemops.fingerprints import MORGAN_BITS, MORGAN_RADIUS
 from rdkit import Chem
 from rdkit.Chem import rdFingerprintGenerator
 from rdkit.ML.Cluster import Butina
 
 from benchmark_engine.splits.base import SplitResult
 from benchmark_engine.splits.manifest import build_manifest
-from chemops.fingerprints import MORGAN_BITS, MORGAN_RADIUS
 
 #: Default Tanimoto cutoff from spec §5.1 / bp §4.2.
 DEFAULT_CLUSTER_CUTOFF: float = 0.6
