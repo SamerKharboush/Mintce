@@ -84,6 +84,12 @@ Behaviour:
   produced by the public abstention and applicability-domain rules; an infeasible constraint
   raises rather than returning a passing-looking record. The unweighted split-conformal
   comparison remains covered by the seeded covariate-shift regression/classification tests.
+- **Phase 6 structure gate.** The registry pins the requested 1M17 / CHEMBL203 wild-type
+  identity and hashes only locally registered assets. In this checkout, no structure,
+  native-ligand or prepared-receptor file and no Vina, GNINA or PoseBusters runtime is
+  available. Redocking RMSD therefore remains `null`, pose acceptance requires explicit
+  symmetry-corrected RMSD and measured geometry checks, and contract tests do not claim the
+  scientific redocking gate passed.
 - **Synthetic-fixture caveat.** Running this over `datasets/fixtures/egfr_synthetic.csv`
   demonstrates the protocol. Every card is marked `demonstration_only: true` and no model
   score is ever a safety or promising claim (AGENTS rules 1–4): the folds are tiny, and a
