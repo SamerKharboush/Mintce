@@ -9,8 +9,10 @@ Frozen engineering spec: `.scratch/flagship-spec/spec.md`.
 - Phase 2: dataset catalog and licence/censorship contracts.
 - Phase 5: temperature scaling, weighted conformal prediction, applicability domain and
   first-class abstention objects are implemented in `trustbioeval`.
-- Phase 6-8: structure registry, four-tier cascade budget, pose acceptance, Pareto ranking,
-  P1-P5 predicates, job state machine and FastAPI contract surfaces are implemented.
+- Phase 6-8: structure registry, cascade planning/telemetry contracts, pose acceptance,
+  Pareto ranking, P1-P5 predicates, job state machine and FastAPI contract surfaces are
+  implemented; scientific structure/model execution remains gated on verified local assets
+  and runtimes.
 - Phase 3-4: classical Ridge/RF families and the frozen model ladder registry are
   available; Chemprop/CheMeleon execution still requires the external weight/runtime
   artifacts and is never represented by fabricated metrics.
@@ -90,6 +92,12 @@ Behaviour:
   available. Redocking RMSD therefore remains `null`, pose acceptance requires explicit
   symmetry-corrected RMSD and measured geometry checks, and contract tests do not claim the
   scientific redocking gate passed.
+- **Phase 7 cascade gate.** The four-tier retention plan is recorded independently from
+  execution. Boltzina and Boltz-2 costs are derived estimates, not measured GPU-hours, while
+  GNINA's unknown GPU cost remains `null`; the planning budget therefore cannot pass on
+  incomplete estimates. Execution summaries require measured GPU-hours and wall time for
+  every completed tier, explicit reasons for unavailable/skipped tiers, and actual upstream
+  retained counts. No GPU worker or tier execution is claimed in this checkout.
 - **Synthetic-fixture caveat.** Running this over `datasets/fixtures/egfr_synthetic.csv`
   demonstrates the protocol. Every card is marked `demonstration_only: true` and no model
   score is ever a safety or promising claim (AGENTS rules 1–4): the folds are tiny, and a

@@ -3,8 +3,10 @@ from discovery_engine.cascade import (
     CascadeConfig,
     CascadeResult,
     CascadeTier,
+    CascadeTierTelemetry,
     ProteinStructure,
     run_cascade,
+    summarize_cascade_telemetry,
 )
 from discovery_engine.predicates import (
     AxisVerdict,
@@ -32,6 +34,7 @@ __all__ = [
     "CascadeConfig",
     "CascadeResult",
     "CascadeTier",
+    "CascadeTierTelemetry",
     "CompoundEvidence",
     "JobState",
     "JobStateMachine",
@@ -47,5 +50,6 @@ __all__ = [
     "no_safety_claim",
     "probe_structure_readiness",
     "run_cascade",
+    "summarize_cascade_telemetry",
     "validate_label_key",
 ]

@@ -10,3 +10,5 @@ cascade:
   gpu_hour_budget: 2.14
   boltz2_seconds_per_compound: 20.0
   boltzina_speedup_upper_bound: 11.8
+  gnina_gpu_hours_per_compound: null # [NEEDS VERIFICATION]; null means unknown, not zero
+  cost_basis: derived planning estimates only; execution telemetry is recorded separately
