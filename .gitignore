@@ -6,6 +6,12 @@ __pycache__/
 .ruff_cache/
 .codeatlas/
 .dvc/cache/
+node_modules/
+mlruns/
+mlartifacts/
+mlflow.db
+.next/
+*.tsbuildinfo
 datasets/raw/
 datasets/curated/
 

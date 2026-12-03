@@ -104,6 +104,12 @@ Behaviour:
   probed rather than invented. Screening results, review queues, dossiers, model cards, and
   benchmark leaderboards remain explicitly unavailable until persistence and execution
   workers are installed; queued jobs do not return success-shaped empty outputs.
+- **Phase 9 release gate.** The dashboard reports live model availability and blocks campaign
+  start while required inputs/services are absent. DVC reproduces the synthetic fixture
+  pipeline and MLflow can archive its artifacts as `demonstration_only`; neither is a
+  10,000-compound campaign. The fixture is small and synthetic, no full campaign traceability
+  tuple or model-weight archive exists, and Docker could not be run because its daemon is
+  unavailable in this environment.
 - **Synthetic-fixture caveat.** Running this over `datasets/fixtures/egfr_synthetic.csv`
   demonstrates the protocol. Every card is marked `demonstration_only: true` and no model
   score is ever a safety or promising claim (AGENTS rules 1–4): the folds are tiny, and a
@@ -154,12 +160,24 @@ Run the tests:
 .venv\Scripts\python.exe -m pytest -q
 ```
 
-### DVC
+### DVC and MLflow archive
 
 `dvc.yaml` declares the same seven steps as DVC stages with explicit deps and outs. DVC is
-**not installed** in this environment, so the plain-Python command above is the documented
-gate here. Where DVC is installed, `dvc repro` runs the same stage functions via
-`--stage <name>`.
+initialized for this checkout, analytics are disabled, and `dvc repro` passes using the local
+fixture. `environment.lock` remains Git-tracked; the reproducibility artifacts are also
+stored in DVC's local cache. No DVC remote is configured, so the cache is not a shared archive.
+
+To archive the current reproducibility artifact set in a local MLflow SQLite store, install
+the optional dependency and run:
+
+```powershell
+.venv\Scripts\python.exe -m pip install -e "packages/benchmark_engine[archive]"
+.\.venv\Scripts\python.exe -m benchmark_engine.reproduce.mlflow_archive
+```
+
+The archive records its synthetic-demonstration status, un-frozen dataset, absent model-weight
+artifacts, and incomplete campaign traceability as tags/manifest fields. It does not claim
+that a biological screening campaign was run.
 
 ## Manifest byte-equality
 

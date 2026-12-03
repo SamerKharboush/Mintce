@@ -18,5 +18,8 @@ dependencies = [
     "lightgbm>=4.0",
 ]
 
+[project.optional-dependencies]
+archive = ["mlflow>=3.18,<4"]
+
 [tool.setuptools.packages.find]
 where = ["src"]

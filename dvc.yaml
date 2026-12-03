@@ -1,9 +1,9 @@
 # Phase 1 reproducibility stage set (ticket 11).
-# DVC is not installed in this environment; the same steps run via the plain-Python
-# command in README.md. Each stage reads the previous stage's JSON from artifacts/repro/run.
+# DVC tracks the local pipeline; no shared remote is configured. Each stage reads the
+# previous stage's JSON from artifacts/repro/run.
 stages:
   curation:
-    cmd: ".venv/Scripts/python.exe -m benchmark_engine.reproduce.gate --stage curation"
+    cmd: ".\\.venv\\Scripts\\python.exe -m benchmark_engine.reproduce.gate --stage curation"
     deps:
       - params.yaml
       - datasets/fixtures/egfr_synthetic.csv
@@ -13,7 +13,7 @@ stages:
       - artifacts/repro/run/curation.json
 
   splits:
-    cmd: ".venv/Scripts/python.exe -m benchmark_engine.reproduce.gate --stage splits"
+    cmd: ".\\.venv\\Scripts\\python.exe -m benchmark_engine.reproduce.gate --stage splits"
     deps:
       - params.yaml
       - artifacts/repro/run/curation.json
@@ -26,7 +26,7 @@ stages:
       - artifacts/repro/run/manifest_hashes.json
 
   audit:
-    cmd: ".venv/Scripts/python.exe -m benchmark_engine.reproduce.gate --stage audit"
+    cmd: ".\\.venv\\Scripts\\python.exe -m benchmark_engine.reproduce.gate --stage audit"
     deps:
       - params.yaml
       - artifacts/repro/run/curation.json
@@ -37,7 +37,7 @@ stages:
       - artifacts/repro/run/leakage_audit.json
 
   probe:
-    cmd: ".venv/Scripts/python.exe -m benchmark_engine.reproduce.gate --stage probe"
+    cmd: ".\\.venv\\Scripts\\python.exe -m benchmark_engine.reproduce.gate --stage probe"
     deps:
       - params.yaml
       - artifacts/repro/run/curation.json
@@ -47,7 +47,7 @@ stages:
       - artifacts/repro/run/probe.json
 
   leaderboard:
-    cmd: ".venv/Scripts/python.exe -m benchmark_engine.reproduce.gate --stage leaderboard"
+    cmd: ".\\.venv\\Scripts\\python.exe -m benchmark_engine.reproduce.gate --stage leaderboard"
     deps:
       - params.yaml
       - artifacts/repro/run/curation.json
@@ -58,7 +58,7 @@ stages:
       - artifacts/repro/run/leaderboard.json
 
   artifacts:
-    cmd: ".venv/Scripts/python.exe -m benchmark_engine.reproduce.gate --stage artifacts"
+    cmd: ".\\.venv\\Scripts\\python.exe -m benchmark_engine.reproduce.gate --stage artifacts"
     deps:
       - params.yaml
       - artifacts/repro/run/curation.json
@@ -71,10 +71,9 @@ stages:
     outs:
       - artifacts/repro/run/artifact_files.json
       - artifacts/repro/run/artifacts
-      - environment.lock
 
   verify:
-    cmd: ".venv/Scripts/python.exe -m benchmark_engine.reproduce.gate --stage verify"
+    cmd: ".\\.venv\\Scripts\\python.exe -m benchmark_engine.reproduce.gate --stage verify"
     deps:
       - params.yaml
       - artifacts/repro/run/canonical

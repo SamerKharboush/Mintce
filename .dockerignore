@@ -1,0 +1,9 @@
+.git/
+.venv/
+**/node_modules/
+**/.next/
+**/__pycache__/
+.dvc/cache/
+artifacts/repro/run/
+datasets/raw/
+datasets/curated/

@@ -1,6 +1,8 @@
+import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
-from apps.api.main import app
+from apps.api.main import DossierResponse, TraceabilityTuple, app
 
 
 client = TestClient(app)
@@ -154,6 +156,62 @@ def test_docking_score_is_never_serialized_as_binding_affinity():
     assert response.json()["docking_score"] is None
     assert "binding_affinity" not in response.json()
     assert "binding_affinity" not in client.get("/openapi.json").text
+
+
+def test_dossiers_require_complete_traceability_and_public_uncertainty_fields():
+    schema = client.get("/openapi.json").json()["components"]["schemas"]
+    dossier_required = set(schema["DossierResponse"]["required"])
+    assert {"traceability", "uncertainty", "abstention"}.issubset(dossier_required)
+    trace_required = set(schema["TraceabilityTuple"]["required"])
+    assert trace_required == {
+        "screening_id",
+        "dataset_version",
+        "curation_version",
+        "split_protocol",
+        "model_version",
+        "model_hash",
+        "protein_structure_version",
+        "docking_protocol_version",
+        "software_environment",
+        "timestamp",
+    }
+
+    trace = {
+        "screening_id": "screen-1",
+        "dataset_version": "fixture-v1",
+        "curation_version": "curation-v1",
+        "split_protocol": "scaffold-v1",
+        "model_version": "model-v1",
+        "model_hash": "a" * 64,
+        "protein_structure_version": "1M17-v1",
+        "docking_protocol_version": "vina-v1",
+        "software_environment": "environment.lock",
+        "timestamp": "2026-01-01T00:00:00Z",
+    }
+    assert TraceabilityTuple(**trace).model_hash == "a" * 64
+    with pytest.raises(ValidationError, match="pattern"):
+        TraceabilityTuple(**{**trace, "model_hash": "not-a-hash"})
+    with pytest.raises(ValidationError, match="timezone"):
+        TraceabilityTuple(**{**trace, "timestamp": "2026-01-01T00:00:00"})
+
+    with pytest.raises(ValidationError, match="experimental_evidence"):
+        DossierResponse(
+            compound_id="cmp-1",
+            target_variant="wild-type",
+            assay_type="biochemical_ic50",
+            admet="pass",
+            target="pass",
+            structure="pass",
+            overall_verdict="pass",
+            docking_score=-8.0,
+            cofolding_score=None,
+            uncertainty={"method": "test", "interval": [0.0, 1.0], "coverage": 0.9},
+            abstention={"verdict": "predict", "reasons": []},
+            experimental_evidence=False,
+            safe=True,
+            promising=False,
+            traceability=trace,
+        )
 
 
 def test_model_and_benchmark_endpoints_report_actual_availability():

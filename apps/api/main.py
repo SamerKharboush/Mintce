@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, status
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, FiniteFloat, field_validator, model_validator
 
 from benchmark_engine.models.ladder import MODEL_LADDER
 from benchmark_engine.models.status import availability_for
@@ -21,7 +22,7 @@ app = FastAPI(title="Molecular Intelligence & Discovery Platform", version="0.1.
 
 class Uncertainty(BaseModel):
     method: str = Field(min_length=1)
-    interval: tuple[float, float] = Field(allow_inf_nan=False)
+    interval: tuple[FiniteFloat, FiniteFloat]
     coverage: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
 
     @model_validator(mode="after")
@@ -126,6 +127,60 @@ class DecisionResponse(BaseModel):
     promising: bool
 
 
+class TraceabilityTuple(BaseModel):
+    screening_id: str = Field(min_length=1)
+    dataset_version: str = Field(min_length=1)
+    curation_version: str = Field(min_length=1)
+    split_protocol: str = Field(min_length=1)
+    model_version: str = Field(min_length=1)
+    model_hash: str = Field(pattern=r"^[A-Fa-f0-9]{64}$")
+    protein_structure_version: str = Field(min_length=1)
+    docking_protocol_version: str = Field(min_length=1)
+    software_environment: str = Field(min_length=1)
+    timestamp: datetime
+
+    @field_validator("timestamp")
+    @classmethod
+    def require_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("traceability timestamp must include a timezone")
+        return value
+
+
+class DossierResponse(BaseModel):
+    compound_id: str = Field(min_length=1)
+    target_variant: Literal["wild-type"]
+    assay_type: Literal["biochemical_ic50"]
+    admet: AxisVerdict
+    target: AxisVerdict
+    structure: AxisVerdict
+    overall_verdict: Literal["fail", "abstain", "review", "caution", "pass"]
+    docking_score: float | None = Field(allow_inf_nan=False)
+    cofolding_score: float | None = Field(allow_inf_nan=False)
+    uncertainty: Uncertainty
+    abstention: Abstention
+    experimental_evidence: bool
+    safe: bool
+    promising: bool
+    traceability: TraceabilityTuple
+
+    @model_validator(mode="after")
+    def validate_safety_claim(self) -> DossierResponse:
+        if (self.safe or self.promising) and not self.experimental_evidence:
+            raise ValueError("safe/promising requires experimental_evidence=true")
+        return self
+
+
+class ScreeningResults(BaseModel):
+    screening_id: str
+    results: list[DossierResponse]
+
+
+class ReviewQueueResponse(BaseModel):
+    screening_id: str
+    candidates: list[DossierResponse]
+
+
 _jobs: dict[str, JobStateMachine] = {}
 _libraries: dict[str, dict[str, object]] = {}
 _screenings: dict[str, dict[str, str]] = {}
@@ -217,8 +272,8 @@ def _require_completed_screening(screening_id: str) -> dict[str, str]:
     return screening
 
 
-@app.get("/api/v1/screenings/{screening_id}/results")
-def get_screening_results(screening_id: str) -> dict[str, object]:
+@app.get("/api/v1/screenings/{screening_id}/results", response_model=ScreeningResults)
+def get_screening_results(screening_id: str) -> ScreeningResults:
     _require_completed_screening(screening_id)
     raise HTTPException(
         status_code=status.HTTP_501_NOT_IMPLEMENTED,
@@ -226,8 +281,11 @@ def get_screening_results(screening_id: str) -> dict[str, object]:
     )
 
 
-@app.get("/api/v1/screenings/{screening_id}/review-queue")
-def get_screening_review_queue(screening_id: str) -> dict[str, object]:
+@app.get(
+    "/api/v1/screenings/{screening_id}/review-queue",
+    response_model=ReviewQueueResponse,
+)
+def get_screening_review_queue(screening_id: str) -> ReviewQueueResponse:
     _require_completed_screening(screening_id)
     raise HTTPException(
         status_code=status.HTTP_501_NOT_IMPLEMENTED,
@@ -242,8 +300,8 @@ def get_compound(compound_id: str) -> dict[str, object]:
     raise HTTPException(status_code=404, detail="compound identity not found")
 
 
-@app.get("/api/v1/compounds/{compound_id}/dossier")
-def get_compound_dossier(compound_id: str) -> dict[str, object]:
+@app.get("/api/v1/compounds/{compound_id}/dossier", response_model=DossierResponse)
+def get_compound_dossier(compound_id: str) -> DossierResponse:
     if not compound_id.strip():
         raise HTTPException(status_code=422, detail="compound_id must not be blank")
     raise HTTPException(status_code=404, detail="compound dossier not found")
