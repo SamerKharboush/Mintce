@@ -10,6 +10,10 @@ Probes are real:
   ``pyproject.toml``). A file that is not present is not there; a file that *is* present is
   still not loadable as a rung here (no MapLight/GIN code exists in the repo), which the
   module probe covers.
+* ``registry`` (the ladder-top pretrained weights) is probed by
+  :func:`chemeleon_weight_registration`: present iff the artifact exists on disk, its measured
+  SHA-256 content hash matches the recorded provenance hash, and source plus card reference
+  are recorded. An unverified registration is a measured absence, never a stand-in.
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ from __future__ import annotations
 import importlib.util
 from dataclasses import dataclass, field
 from pathlib import Path
+from benchmark_engine.models.ladder import PretrainedWeightRegistry
 
 #: Repository root, from src/benchmark_engine/ -> repo. The same anchor catalog.py uses.
 REPO_ROOT = Path(__file__).resolve().parents[5]
@@ -26,9 +31,89 @@ REPO_ROOT = Path(__file__).resolve().parents[5]
 MODEL_VERSION = "ladder-v1"
 
 #: Kinds of unavailability recorded for a rung. A module kind is a runtime absence, an
-#: artifact kind a missing weight or fingerprint file; both are probed facts.
+#: artifact kind a missing weight or fingerprint file; a registry kind a pretrained-weight
+#: entry that is not a verified registration. All three are probed facts.
 KIND_MODULE = "module"
 KIND_ARTIFACT = "artifact"
+KIND_REGISTRY = "registry"
+
+#: Provenance declaration for the ladder-top weight artifact (spec §8 A1). Nothing here is
+#: fetched or fabricated: the fields are the registration the rung needs, and ``sha256`` is
+#: the slot a verified artifact fills. It is ``None`` because no artifact exists in this
+#: environment, so the rung is recorded as unavailable rather than registered.
+CHEMELEON_WEIGHT_PATH = "artifacts/models/chemeleon/chemeleon.pt"
+CHEMELEON_PROVENANCE: dict[str, object] = {
+    "model": "chemprop-v2-chemeleon",
+    "artifact_name": "chemeleon.pt",
+    "artifact_path": CHEMELEON_WEIGHT_PATH,
+    "sha256": None,
+    "source": (
+        "CheMeleon pretrained D-MPNN weights (arXiv:2506.15792); peer-reviewed status "
+        "[NEEDS VERIFICATION]"
+    ),
+    "card_reference": "model_cards/<endpoint>--chemprop-v2-chemeleon.yaml",
+    "licence": "[NEEDS VERIFICATION]",
+}
+
+
+def chemeleon_weight_registration() -> dict[str, object]:
+    """Probe the ladder-top weight registration (spec §8 A1). Returns a measured record.
+
+    Statuses, each a measured fact rather than an assumption:
+    * ``verified`` — the artifact exists and its measured SHA-256 content hash equals the
+      recorded provenance hash; a :class:`~benchmark_engine.models.ladder.PretrainedWeightRegistry`
+      entry is returned, so the rung's provenance and hash are reproducible.
+    * ``hash_mismatch`` — the artifact exists but its content hash is not the recorded one.
+    * ``unverified`` — the artifact is absent, or no provenance hash is recorded to verify the
+      measured one against. The measured reasons say which.
+    """
+    record: dict[str, object] = {
+        "model": CHEMELEON_PROVENANCE["model"],
+        "artifact_name": CHEMELEON_PROVENANCE["artifact_name"],
+        "artifact_path": CHEMELEON_PROVENANCE["artifact_path"],
+        "source": CHEMELEON_PROVENANCE["source"],
+        "card_reference": CHEMELEON_PROVENANCE["card_reference"],
+        "licence": CHEMELEON_PROVENANCE["licence"],
+        "recorded_sha256": CHEMELEON_PROVENANCE["sha256"],
+        "artifact_present": False,
+        "measured_sha256": None,
+        "registry": None,
+        "reasons": [],
+    }
+    path = REPO_ROOT / str(CHEMELEON_PROVENANCE["artifact_path"])
+    if not path.is_file():
+        record["status"] = "unverified"
+        record["reasons"] = [
+            f"artifact unavailable: {CHEMELEON_PROVENANCE['artifact_path']} is not present "
+            "in the repository, and no weight file is downloaded or fabricated here"
+        ]
+        return record
+    record["artifact_present"] = True
+    registry = PretrainedWeightRegistry(
+        artifact_path=path,
+        source=str(CHEMELEON_PROVENANCE["source"]),
+        card_reference=str(CHEMELEON_PROVENANCE["card_reference"]),
+    )
+    artifact_hash = registry.artifact_hash
+    record["measured_sha256"] = artifact_hash
+    recorded = CHEMELEON_PROVENANCE["sha256"]
+    if recorded is None:
+        record["status"] = "unverified"
+        record["reasons"] = [
+            "artifact present but no provenance sha256 is recorded, so the measured content "
+            "hash cannot be verified; record the hash with the artifact (spec §8 A1)"
+        ]
+        return record
+    if artifact_hash != recorded:
+        record["status"] = "hash_mismatch"
+        record["reasons"] = [
+            "artifact present but its measured sha256 does not match the recorded provenance "
+            "hash; the rung top cannot be initialised from an unverified weight file"
+        ]
+        return record
+    record["status"] = "verified"
+    record["registry"] = registry.to_dict()
+    return record
 
 
 
@@ -125,6 +210,9 @@ _REQUIRED: dict[str, tuple[tuple[str, str, str], ...]] = {
         ("module", "chemprop", "Chemprop is not installed in this environment"),
         ("artifact", "artifacts/models/chemeleon/chemeleon.pt",
          "CheMeleon pretrained-weight artifact is not present in the repository"),
+        ("registry", "chemprop-v2-chemeleon",
+         "CheMeleon pretrained-weight registration is not verified: no artifact and a "
+         "verified SHA-256 content hash are required before this rung can run (spec §8 A1)"),
     ),
 }
 
@@ -162,8 +250,13 @@ def availability_for(
     for kind, module_or_path, detail in required:
         if kind == KIND_MODULE:
             present = module_present(module_or_path)
-        else:
+        elif kind == KIND_ARTIFACT:
             present = artifact_present(module_or_path)
+        else:
+            # A registry kind is measured by the provenance probe: present iff the entry is
+            # a verified registration (artifact on disk, recorded hash matches content).
+            registration = chemeleon_weight_registration()
+            present = registration["status"] == "verified" and registration["registry"] is not None
         if not present:
             missing.append(
                 RequiredComponent(kind=kind, module=module_or_path, detail=detail)
@@ -176,6 +269,8 @@ def availability_for(
             KIND_ARTIFACT
             if any(c.kind == KIND_ARTIFACT for c in missing)
             else KIND_MODULE
+            if any(c.kind == KIND_MODULE for c in missing)
+            else KIND_REGISTRY
         )
         return Availability(
             endpoint=endpoint,

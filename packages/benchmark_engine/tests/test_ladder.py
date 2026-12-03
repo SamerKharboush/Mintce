@@ -28,11 +28,11 @@ from benchmark_engine.models.status import (
     MODEL_VERSION,
     artifact_present,
     availability_for,
+    chemeleon_weight_registration,
     module_present,
     unavailable_models,
 )
 from chemops.descriptors import DESCRIPTOR_NAMES, Featuriser
-from chemops.fingerprints import fingerprint_matrix
 
 SMILES = [
     "CC(=O)Oc1ccccc1C(=O)O",           # aspirin
@@ -199,6 +199,45 @@ class TestArmA:
             "lightgbm-rdkit", augment_descriptors=True
         )
 
+    def test_rdkit_217_arm_is_a_real_representation(self) -> None:
+        """The +217 arm is the installed RDKit descriptor list appended to Morgan FP."""
+        from benchmark_engine.models.ladder import (
+            ARM_RDKIT_217,
+            FEATURE_RDKIT_217,
+        )
+
+        ladder = ModelLadder(endpoint="e", task="regression")
+        representation = ladder.rung_representation("rf-morgan", descriptor_arm=ARM_RDKIT_217)
+        assert representation == f"morgan_fp+{FEATURE_RDKIT_217}"
+        assert "not applicable" in ladder.rung_representation(
+            "ridge", descriptor_arm=ARM_RDKIT_217
+        )
+
+    def test_rdkit_217_arm_uses_the_installed_descriptor_functions(self) -> None:
+        from chemops.descriptors import DESCRIPTOR_SCOPE_RDKIT_217, descriptor_matrix
+        from chemops.descriptors import RDKIT_DESCRIPTOR_NAMES
+
+        mols = MOLS
+        block, names = descriptor_matrix(mols, scope=DESCRIPTOR_SCOPE_RDKIT_217)
+        assert len(names) == len(RDKIT_DESCRIPTOR_NAMES)
+        assert names == RDKIT_DESCRIPTOR_NAMES
+        # The measured count is recorded as the fact it is, not asserted to be 217.
+        assert len(names) == 217
+        assert np.isfinite(block).all(), "every descriptor must be finite on these molecules"
+        assert block.shape == (len(SMILES), len(names))
+
+    def test_rdkit_217_arm_is_refused_on_already_descriptor_rungs(self) -> None:
+        from benchmark_engine.models.ladder import ARM_RDKIT_217
+
+        ladder = ModelLadder(endpoint="e", task="regression", seeds=(42,))
+        with pytest.raises(ValueError, match="does not apply"):
+            ladder.train_one("lightgbm-rdkit", DESC, Y, 42, descriptor_arm=ARM_RDKIT_217)
+
+    def test_unknown_descriptor_arm_is_refused(self) -> None:
+        ladder = ModelLadder(endpoint="e", task="regression", seeds=(42,))
+        with pytest.raises(ValueError, match="unknown descriptor arm"):
+            ladder.train_one("rf-morgan", FP, Y, 42, descriptor_arm="not-an-arm")
+
     def test_arm_a_uses_the_descriptor_block_chemops_ships(self) -> None:
         from benchmark_engine.models.runner import FEATURISER_DESCRIPTOR_COUNT
 
@@ -211,6 +250,20 @@ class TestArmA:
         plain = ladder.train_one("rf-morgan", FP, Y, 42).predict(FP)
         arm_a = ladder.train_one("rf-morgan", FULL, Y, 42, augment_descriptors=True).predict(FULL)
         assert not np.allclose(plain, arm_a)
+
+    def test_rdkit_217_arm_changes_predictions_for_rf(self) -> None:
+        from benchmark_engine.models.ladder import ARM_RDKIT_217
+        from chemops.descriptors import descriptor_matrix
+
+        block, _ = descriptor_matrix(MOLS, scope="rdkit_217")
+        features = np.hstack([FP, block])
+        ladder = ModelLadder(endpoint="e", task="regression", seeds=(42,))
+        plain = ladder.train_one("rf-morgan", FP, Y, 42).predict(FP)
+        arm = ladder.train_one(
+            "rf-morgan", features, Y, 42, descriptor_arm=ARM_RDKIT_217
+        ).predict(features)
+        assert not np.allclose(plain, arm)
+        assert np.isfinite(arm).all()
 
     def test_arm_a_on_an_already_descriptor_rung_is_refused(self) -> None:
         """Feeding arm A to ridge/lightgbm is a caller error, never a silent no-op."""
@@ -278,11 +331,77 @@ class TestUnavailableRungs:
         assert artifact_present("artifacts/models/maplight_fp/maplight.pkl") is False
         assert artifact_present("params.yaml") is True
 
-    def test_pretrained_weights_cannot_be_registered_without_provenance(self) -> None:
-        with pytest.raises(ValueError):
+    def test_pretrained_weights_cannot_be_registered_without_provenance(
+        self, tmp_path
+    ) -> None:
+        artifact = tmp_path / "chemeleon.pt"
+        artifact.write_bytes(b"weights")
+        with pytest.raises(ValueError, match="provenance"):
             PretrainedWeightRegistry(
-                artifact_name="chemeleon.pt",
-                artifact_hash="",
-                source="preprint arxiv:2506.15792",
+                artifact_path=artifact,
+                source="",
                 card_reference="card",
             )
+
+    def test_pretrained_weights_require_a_real_artifact(self, tmp_path) -> None:
+        with pytest.raises(FileNotFoundError, match="artifact does not exist"):
+            PretrainedWeightRegistry(
+                artifact_path=tmp_path / "missing.pt",
+                source="preprint arxiv:2506.15792",
+                card_reference="model_cards/e--chemprop-v2-chemeleon.yaml",
+            )
+
+    def test_verified_registration_hashes_the_real_artifact(self, tmp_path) -> None:
+        import hashlib
+
+        artifact = tmp_path / "chemeleon.pt"
+        contents = b"measured artifact bytes"
+        artifact.write_bytes(contents)
+        registry = PretrainedWeightRegistry(
+            artifact_path=artifact,
+            source="preprint arxiv:2506.15792",
+            card_reference="model_cards/e--chemprop-v2-chemeleon.yaml",
+        )
+        assert registry.artifact_hash == hashlib.sha256(contents).hexdigest()
+        assert registry.artifact_name == artifact.name
+        assert registry.to_dict()["source"].startswith("preprint")
+
+    def test_chemeleon_weight_registration_is_unverified_here(self) -> None:
+        """No artifact and no PyTorch/Chemprop runtime: the rung stays unavailable."""
+        registration = chemeleon_weight_registration()
+        assert registration["status"] == "unverified"
+        assert registration["artifact_present"] is False
+        assert registration["measured_sha256"] is None
+        assert registration["registry"] is None
+        assert registration["reasons"]
+        availability = availability_for(
+            "chemprop-v2-chemeleon", endpoint="e", split="random"
+        )
+        assert availability.available is False
+        assert availability.kind == KIND_ARTIFACT
+        modules = {c.module for c in availability.required}
+        assert {"torch", "chemprop"} <= modules
+        assert "registry" in {c.kind for c in availability.required}
+        assert "No metric was computed" in availability.reason
+
+    def test_chemeleon_registration_verifies_measured_hash(self, tmp_path, monkeypatch) -> None:
+        import hashlib
+
+        import benchmark_engine.models.status as status
+
+        artifact = tmp_path / "artifacts" / "models" / "chemeleon" / "chemeleon.pt"
+        artifact.parent.mkdir(parents=True)
+        artifact.write_bytes(b"real local artifact bytes")
+        digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+        monkeypatch.setattr(status, "REPO_ROOT", tmp_path)
+        monkeypatch.setitem(status.CHEMELEON_PROVENANCE, "sha256", digest)
+
+        verified = chemeleon_weight_registration()
+        assert verified["status"] == "verified"
+        assert verified["measured_sha256"] == digest
+        assert verified["registry"]["artifact_hash"] == digest
+
+        monkeypatch.setitem(status.CHEMELEON_PROVENANCE, "sha256", "0" * 64)
+        mismatch = chemeleon_weight_registration()
+        assert mismatch["status"] == "hash_mismatch"
+        assert mismatch["registry"] is None

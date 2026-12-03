@@ -19,17 +19,21 @@ import numpy as np
 import pytest
 from rdkit import Chem
 
+from benchmark_engine.models.ladder import ModelLadder
 from benchmark_engine.models.runner import (
+    SELECTION_SPLIT,
     SPLIT_ORDER,
+    TIE_BREAK_RULE,
     LabelledTable,
     LadderRunner,
+    SelectionFromTestMetricsError,
     SelectionOnRandomSplitError,
     selection_input,
     write_ladder_artifacts,
 )
 from benchmark_engine.models.status import unavailable_models
 from benchmark_engine.datasets.curation import load_egfr_csv
-from chemops.descriptors import DESCRIPTOR_NAMES
+from chemops.descriptors import DESCRIPTOR_NAMES, RDKIT_DESCRIPTOR_NAMES
 from chemops.standardize import standardise
 from trustbioeval.cards import load_and_validate_model_card, validate_model_card
 
@@ -126,6 +130,14 @@ def regression_run():
     return LadderRunner(task="regression", dataset_version="synthetic-fixture-v1").run(
         _regression_table()
     )
+
+
+def _ladder_for(table: LabelledTable) -> ModelLadder:
+    return ModelLadder(endpoint=table.endpoint, task=table.task)
+
+
+def candidates_of(selection: dict) -> list[dict]:
+    return selection["candidates"]
 
 
 @pytest.fixture(scope="module")
@@ -676,7 +688,8 @@ class TestUndefinedMetricsAreRecorded:
         for split in SPLIT_ORDER:
             for metric in ("mae", "rmse", "spearman"):
                 for model in ("mean-majority", "ridge", "rf-morgan",
-                              "rf-morgan+descriptors", "lightgbm-rdkit"):
+                              "rf-morgan+descriptors", "rf-morgan+rdkit217",
+                              "lightgbm-rdkit"):
                     if (split, model, metric) in measured:
                         continue
                     assert any(
@@ -722,16 +735,225 @@ class TestSelectionSafety:
         with pytest.raises(SelectionOnRandomSplitError, match="random split alone"):
             selection_input(regression_run.targets, split="random", metric="mae")
 
-    def test_selection_on_generalising_split_available(self, regression_run) -> None:
-        selected = selection_input(regression_run.targets, split="scaffold", metric="mae")
-        assert selected
-        for entry in selected.values():
-            assert entry["split"] == "scaffold"
-            assert len(entry["per_seed"]) == 5
+    def test_test_metrics_on_generalising_split_are_not_selection_evidence(
+        self, regression_run
+    ) -> None:
+        with pytest.raises(SelectionFromTestMetricsError, match="held-out test metrics"):
+            selection_input(regression_run.targets, split="scaffold", metric="mae")
 
     def test_unknown_split_refused(self, regression_run) -> None:
         with pytest.raises(ValueError, match="unknown split"):
             selection_input(regression_run.targets, split="magic", metric="mae")
+
+
+class TestBestOfSelection:
+    """Per-endpoint best-of measured on the frozen validation partition (spec §4.1 rank 7)."""
+
+    def test_record_carries_identity_protocol_and_manifest(self, regression_run) -> None:
+        selection = regression_run.validation_selection
+        assert selection is not None
+        assert selection["endpoint"] == "egfr_pic50"
+        assert selection["target_variant"] == "WT"
+        assert selection["assay_type"] == "B"
+        assert selection["dataset_version"] == regression_run.dataset_version
+        assert selection["split"] == SELECTION_SPLIT
+        assert selection["split"] != "random"
+        assert selection["split_manifest_hash"] == (
+            regression_run.split_manifest_hashes[SELECTION_SPLIT]
+        )
+        protocol = selection["protocol"]
+        assert protocol["direction"] == "lower_is_better"  # MAE: lower is better
+        assert protocol["tie_break"] == TIE_BREAK_RULE
+        assert protocol["seeds"] == list(SEEDS)
+        assert "test_ids are never read" in protocol["procedure"]
+        assert selection["metric"] == "mae"
+        assert selection["n_validation"] > 0
+
+    def test_validation_counts_match_the_frozen_fold(self, regression_run) -> None:
+        selection = regression_run.validation_selection
+        table = _regression_table()
+        runner = LadderRunner(task="regression", dataset_version=table.dataset_version)
+        fold = runner._build_folds(table)[selection["split"]]
+        assert selection["n_validation"] == len(fold.result.validation_ids)
+        assert selection["n_train"] == len(fold.result.train_ids)
+
+    def test_selected_candidate_is_the_validation_best_in_direction(
+        self, regression_run
+    ) -> None:
+        selection = regression_run.validation_selection
+        candidates = selection["candidates"]
+        assert candidates
+        assert {c["rank"] for c in candidates} == set(range(1, len(candidates) + 1))
+        means = sorted(c["mean"] for c in candidates)
+        assert [c["mean"] for c in candidates] == means  # ranked ascending for MAE
+        selected = selection["selected"]
+        assert selected["model"] == candidates[0]["model"]
+        assert selected["model"] in {c["model"] for c in candidates}
+        assert selected["rank"] == 1
+        for candidate in candidates:
+            assert len(candidate["per_seed"]) == 5
+
+    def test_every_measured_cell_is_a_candidate(self, regression_run) -> None:
+        selection = regression_run.validation_selection
+        expected = {
+            "mean-majority",
+            "ridge",
+            "rf-morgan",
+            "rf-morgan+descriptors",
+            "rf-morgan+rdkit217",
+            "lightgbm-rdkit",
+        }
+        assert {c["model"] for c in selection["candidates"]} <= expected
+        # The floor is a candidate in its own right, never guaranteed to win here.
+        assert "mean-majority" in {c["model"] for c in selection["candidates"]}
+
+    def test_unavailable_rungs_are_recorded_not_selected(self, regression_run) -> None:
+        selection = regression_run.validation_selection
+        candidates = {c["model"] for c in selection["candidates"]}
+        assert candidates.isdisjoint(set(unavailable_models()))
+        recorded = {u["model"] for u in selection["unavailable"]}
+        assert set(unavailable_models()) <= recorded
+        for record in selection["unavailable"]:
+            assert record["availability"]["available"] is False
+            assert record["availability"]["reason"]
+
+    def test_classification_selects_on_auroc_higher_is_better(
+        self, classification_run
+    ) -> None:
+        selection = classification_run.validation_selection
+        assert selection["metric"] == "auroc"
+        assert selection["protocol"]["direction"] == "higher_is_better"
+        if selection["candidates"]:
+            means = sorted((c["mean"] for c in candidates_of(selection)), reverse=True)
+            assert [c["mean"] for c in candidates_of(selection)] == means
+            assert selection["selected"]["model"] == candidates_of(selection)[0]["model"]
+            if len(candidates_of(selection)) > 1:
+                assert selection["selected"]["margin_to_runner_up"] >= 0
+
+    def test_random_split_is_refused_for_selection(self, regression_run) -> None:
+        from benchmark_engine.models.runner import _validation_selection
+
+        table = _regression_table()
+        runner = LadderRunner(task="regression", dataset_version=table.dataset_version)
+        with pytest.raises(SelectionOnRandomSplitError, match="random split alone"):
+            _validation_selection(
+                table,
+                folds=runner._build_folds(table),
+                ladder=_ladder_for(table),
+                split="random",
+            )
+
+    def test_unknown_selection_split_refused(self, regression_run) -> None:
+        from benchmark_engine.models.runner import _validation_selection
+
+        table = _regression_table()
+        runner = LadderRunner(task="regression", dataset_version=table.dataset_version)
+        with pytest.raises(ValueError, match="unknown selection split"):
+            _validation_selection(
+                table,
+                folds=runner._build_folds(table),
+                ladder=_ladder_for(table),
+                split="magic",
+            )
+
+    def test_an_undefined_candidate_is_excluded_never_scored(self) -> None:
+        """The floor's constant predictions make Spearman undefined: excluded, not 0."""
+        from benchmark_engine.models.runner import _validation_selection
+
+        table = _regression_table()
+        runner = LadderRunner(task="regression", dataset_version=table.dataset_version)
+        selection = _validation_selection(
+            table,
+            folds=runner._build_folds(table),
+            ladder=_ladder_for(table),
+            metric="spearman",
+        )
+        excluded = {e["model"] for e in selection["excluded"]}
+        assert "mean-majority" in excluded
+        for entry in selection["excluded"]:
+            assert "undefined" in entry["reason"] or "non-finite" in entry["reason"]
+        assert "mean-majority" not in {c["model"] for c in selection["candidates"]}
+        assert selection["selected"] is None or selection["selected"][
+            "model"
+        ] != "mean-majority"
+
+    def test_selection_is_reproducible_and_per_endpoint(self) -> None:
+        """Same table -> same record; a different endpoint -> its own record (never global)."""
+        from benchmark_engine.models.runner import _validation_selection
+
+        table = _regression_table()
+        runner = LadderRunner(task="regression", dataset_version=table.dataset_version)
+        folds = runner._build_folds(table)
+        first = _validation_selection(table, folds=folds, ladder=_ladder_for(table))
+        second = _validation_selection(table, folds=folds, ladder=_ladder_for(table))
+        assert first == second
+        other = _regression_table()
+        other = LabelledTable(
+            endpoint="other_endpoint",
+            task="regression",
+            ids=other.ids,
+            y=other.y,
+            mols=other.mols,
+            dataset_version=other.dataset_version,
+            parent_map=other.parent_map,
+            year_map=other.year_map,
+            target_variant=other.target_variant,
+            assay_type="F",
+        )
+        third = _validation_selection(
+            other, folds=runner._build_folds(other), ladder=_ladder_for(other)
+        )
+        assert third["endpoint"] == "other_endpoint"
+        assert third["assay_type"] == "F"
+        assert first["endpoint"] != third["endpoint"]
+
+    def test_selection_does_not_depend_on_test_labels(self) -> None:
+        """Changing only held-out test labels cannot change the validation selection."""
+        from benchmark_engine.models.runner import _validation_selection
+
+        table = _regression_table()
+        runner = LadderRunner(task="regression", dataset_version=table.dataset_version)
+        folds = runner._build_folds(table)
+        test_ids = set(folds[SELECTION_SPLIT].result.test_ids)
+        changed_y = table.y.copy()
+        for index, compound_id in enumerate(table.ids):
+            if compound_id in test_ids:
+                changed_y[index] += 1000.0
+        changed = LabelledTable(
+            endpoint=table.endpoint,
+            task=table.task,
+            ids=table.ids,
+            y=changed_y,
+            mols=table.mols,
+            dataset_version=table.dataset_version,
+            parent_map=table.parent_map,
+            year_map=table.year_map,
+            target_variant=table.target_variant,
+            assay_type=table.assay_type,
+        )
+        original_selection = _validation_selection(
+            table, folds=folds, ladder=_ladder_for(table)
+        )
+        changed_selection = _validation_selection(
+            changed, folds=folds, ladder=_ladder_for(changed)
+        )
+        assert original_selection == changed_selection
+
+    def test_selection_artifact_written_as_strict_json(
+        self, regression_run, tmp_path: Path
+    ) -> None:
+        import json
+
+        write_ladder_artifacts(regression_run, tmp_path)
+        path = tmp_path / "ladder_selection.json"
+        assert path.is_file()
+        text = path.read_text(encoding="utf-8")
+        assert "NaN" not in text and "Infinity" not in text
+        payload = json.loads(text)
+        assert payload["endpoint"] == regression_run.endpoint
+        assert payload["selected"]["model"] == regression_run.validation_selection[
+            "selected"
+        ]["model"]
 
 
 # ---------------------------------------------------------------------------------------
@@ -750,6 +972,7 @@ class TestModelCards:
             "ridge",
             "rf-morgan",
             "rf-morgan+descriptors",
+            "rf-morgan+rdkit217",
             "lightgbm-rdkit",
             *unavailable_models(),
         }
@@ -759,8 +982,38 @@ class TestModelCards:
     def test_card_records_real_descriptor_count(self, regression_run) -> None:
         for card in regression_run.model_cards:
             block = card["descriptor_block"]
-            assert block["n_descriptors"] == len(DESCRIPTOR_NAMES)
-            assert "217" in block["note"]
+            if block["scope"] == "rdkit_217":
+                # Measured, not assumed: the installed RDKit descriptor list.
+                assert block["n_descriptors"] == len(RDKIT_DESCRIPTOR_NAMES)
+                assert block["descriptor_names"] == RDKIT_DESCRIPTOR_NAMES
+                assert "217" in block["note"]
+            else:
+                assert block["n_descriptors"] == len(DESCRIPTOR_NAMES)
+                assert "217" in block["note"]
+
+    def test_rdkit_217_arm_card_records_the_measured_block(self, regression_run) -> None:
+        card = next(
+            c for c in regression_run.model_cards if c["model"] == "rf-morgan+rdkit217"
+        )
+        block = card["descriptor_block"]
+        assert block["scope"] == "rdkit_217"
+        assert block["n_descriptors"] == len(RDKIT_DESCRIPTOR_NAMES)
+        assert block["descriptor_names"][:2] == RDKIT_DESCRIPTOR_NAMES[:2]
+        assert "morgan_fp+rdkit_217" == card["representation"]
+        assert card["arm_a_descriptor_augmentation"] is False
+        assert set(card["measured_metrics"]) == set(SPLIT_ORDER)
+
+    def test_chemeleon_card_records_provenance_and_hash_or_reason(self, regression_run) -> None:
+        card = next(
+            c for c in regression_run.model_cards if c["model"] == "chemprop-v2-chemeleon"
+        )
+        assert card["status"] == "unavailable"
+        assert card["measured_metrics"] is None
+        assert "CheMeleon pretrained weights required" in card["pretrained_weight_provenance"]
+        registration = card["pretrained_weight_registration"]
+        assert registration["status"] == "unverified"
+        assert registration["reasons"]
+        assert validate_model_card(card) == []
 
     def test_card_records_seeds_representation_and_five_split_metrics(
         self, regression_run

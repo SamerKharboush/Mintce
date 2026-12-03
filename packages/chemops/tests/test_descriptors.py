@@ -4,6 +4,8 @@ import numpy as np
 
 from chemops.descriptors import (
     DESCRIPTOR_NAMES,
+    DESCRIPTOR_SCOPE_RDKIT_217,
+    RDKIT_DESCRIPTOR_NAMES,
     Featuriser,
     compute_descriptors,
     descriptor_matrix,
@@ -48,6 +50,39 @@ def test_missing_descriptor_report_empty_for_valid_molecules():
     report = missing_descriptor_report(mols)
     # No missing values for these clean fixtures.
     assert report == {}
+
+
+def test_rdkit_217_scope_is_the_installed_descriptor_list():
+    mols = [parse_smiles(ASPIRIN), parse_smiles(CAFFEINE), parse_smiles(ETHANOL)]
+    mat, names = descriptor_matrix(mols, scope=DESCRIPTOR_SCOPE_RDKIT_217)
+    assert names == RDKIT_DESCRIPTOR_NAMES
+    assert len(names) == 217
+    assert mat.shape == (3, 217)
+    assert np.isfinite(mat).all()
+    d = compute_descriptors(parse_smiles(ASPIRIN), scope=DESCRIPTOR_SCOPE_RDKIT_217)
+    assert set(d.keys()) == set(RDKIT_DESCRIPTOR_NAMES)
+
+
+def test_unknown_scope_raises_rather_than_returning_a_narrower_matrix():
+    import pytest
+
+    with pytest.raises(ValueError, match="Unknown descriptor scope"):
+        descriptor_matrix([parse_smiles(ASPIRIN)], scope="not-a-scope")
+    with pytest.raises(ValueError, match="Unknown descriptor scope"):
+        compute_descriptors(parse_smiles(ASPIRIN), scope="not-a-scope")
+
+
+def test_rdkit_217_featuriser_is_train_fitted():
+    """The +217 block obeys invariant 7 like the curated one."""
+    train = [parse_smiles(ASPIRIN), parse_smiles(CAFFEINE), parse_smiles(ETHANOL)]
+    feat = Featuriser(descriptor_scope=DESCRIPTOR_SCOPE_RDKIT_217).fit(train)
+    spec = feat.column_spec()
+    assert spec["descriptor_scope"] == DESCRIPTOR_SCOPE_RDKIT_217
+    assert spec["n_descriptors"] == 217
+    before = (np.asarray(feat._desc_mean).copy(), np.asarray(feat._desc_scale).copy())
+    feat.transform([parse_smiles("c1ccccc1")])
+    assert np.array_equal(np.asarray(feat._desc_mean), before[0])
+    assert np.array_equal(np.asarray(feat._desc_scale), before[1])
 
 
 # --- Invariant 7: preprocessing fitted on train only --------------------------------

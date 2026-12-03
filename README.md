@@ -24,7 +24,7 @@ No real dataset is present and this run has no network. The rebuild below uses t
 synthetic fixture `datasets/fixtures/egfr_synthetic.csv`; it proves the harness is wired,
 not that ChEMBL/TDC/AqSolDB/ExpansionRx/Polaris have been acquired or frozen.
 
-## Phase 3: baseline model ladder runner
+## Model ladder runner (Phases 3-4)
 
 Entry point (`packages/benchmark_engine/src/benchmark_engine/models/runner.py`):
 
@@ -66,9 +66,19 @@ Behaviour:
   classification endpoints rather than substituted.
 - **Artifacts.** `write_ladder_artifacts` writes `ladder_leaderboard.json`,
   `ladder_metrics.json`, per-seed held-out `ladder_predictions.json`,
-  `unavailable_rungs.json` and one YAML card per
+  `unavailable_rungs.json`, `ladder_selection.json` and one YAML card per
   (endpoint, model) under `model_cards/`, each validated against
   `trustbioeval.cards.MODEL_CARD_SCHEMA`.
+- **Phase 4 selection.** The per-endpoint best-of record uses the scaffold fold's frozen
+  `validation_ids`, MAE (regression) or AUROC (classification), five-seed mean, and a stable
+  tie-break. Its split-manifest hash and full candidate/exclusion list are recorded. The
+  leaderboard's held-out test metrics are explicitly refused as selection input; the random
+  split is never used to choose a model, and no global winner is imposed across endpoints.
+- **Descriptor ablation and weight provenance.** `rf-morgan+rdkit217` appends the installed
+  RDKit descriptor-function list to Morgan fingerprints with train-only preprocessing; cards
+  record the measured descriptor names and count. CheMeleon remains unavailable while the
+  runtime or a real artifact with verified SHA-256 provenance is absent; the card records that
+  status without fabricated weights or metrics.
 - **Synthetic-fixture caveat.** Running this over `datasets/fixtures/egfr_synthetic.csv`
   demonstrates the protocol. Every card is marked `demonstration_only: true` and no model
   score is ever a safety or promising claim (AGENTS rules 1–4): the folds are tiny, and a

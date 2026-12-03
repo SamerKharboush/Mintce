@@ -8,15 +8,19 @@ Invariants held:
   substitute representation and never produces a number.
 * Rung 0 (``mean-majority``) is a real sklearn-compatible floor estimator implemented here:
   it has no fitted parameters, so ``mean``/majority is exactly what it must be.
-* ``train_one(..., augment_descriptors=True)`` is the arm-A ablation flag (spec §4.1 row A).
-  It appends the descriptor block **only on rungs where descriptors are not already part of
-  the spec representation**; feeding it to ``ridge`` or ``lightgbm-rdkit`` is a no-op and is
-  recorded as such in :meth:`ModelLadder.rung_representation`.
+* ``train_one(..., augment_descriptors=True)`` is the curated arm-A ablation flag (spec §4.1
+  row A); ``train_one(..., descriptor_arm="rdkit_217")`` is the +217 RDKit descriptor arm over
+  the installed ``rdkit.Chem.Descriptors`` functions. Both append a descriptor block **only on
+  rungs where descriptors are not already part of the spec representation**; feeding either to
+  ``ridge`` or ``lightgbm-rdkit`` is refused as a caller error and is recorded as such in
+  :meth:`ModelLadder.rung_representation`.
 """
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
 import numpy as np
@@ -43,6 +47,21 @@ FEATURE_DESCRIPTORS = "descriptors"
 FEATURE_MORGAN_FP = "morgan_fp"
 NO_REPRESENTATION = "none"
 
+#: The installed RDKit descriptor list (spec §4.1 row A, the "+217" arm's block).
+FEATURE_RDKIT_217 = "rdkit_217"
+
+#: Named descriptor-augmentation arms (spec §4.1 row A). Both are real feature arms:
+#: ``arm_a`` appends the curated spec §4.2 block, ``rdkit_217`` appends every descriptor
+#: function the installed RDKit release exposes. A rung marked ``augmentable`` accepts one.
+ARM_A = "arm_a"
+ARM_RDKIT_217 = "rdkit_217"
+DESCRIPTOR_ARMS: tuple[str, ...] = (ARM_A, ARM_RDKIT_217)
+
+#: Feature block and model-name suffix each arm appends to an augmentable rung.
+ARM_FEATURE: dict[str, str] = {ARM_A: FEATURE_DESCRIPTORS, ARM_RDKIT_217: FEATURE_RDKIT_217}
+ARM_SUFFIX: dict[str, str] = {ARM_A: "descriptors", ARM_RDKIT_217: "rdkit217"}
+ARM_LABEL: dict[str, str] = {ARM_A: "arm A", ARM_RDKIT_217: "arm rdkit217"}
+
 
 class MissingArtifactError(ValueError):
     """A rung whose required artifact is absent. Raised instead of emitting a number."""
@@ -52,25 +71,49 @@ class MissingRuntimeError(ValueError):
     """A rung whose runtime is absent. Raised instead of emitting a number."""
 
 
-@dataclass(frozen=True)
+def sha256_file(path: str | Path) -> str:
+    """SHA-256 content hash of one real artifact, read in bounded chunks."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as artifact:
+        for chunk in iter(lambda: artifact.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+@dataclass(frozen=True, init=False)
 class PretrainedWeightRegistry:
-    """Provenance record for a rung initialised from pretrained weights (spec §8 A1).
+    """Provenance for weights, hashed from the actual artifact bytes (spec §8 A1)."""
 
-    Invariant: no entry can be constructed without an artifact name, a content hash, a
-    source and a model-card reference. An uninitialised CheMeleon weight set cannot be
-    registered at all, so the ladder top cannot silently run from random weights.
-    """
-
+    artifact_path: str
     artifact_name: str
     artifact_hash: str
     source: str
     card_reference: str
 
-    def __post_init__(self) -> None:
-        if not self.artifact_name or not self.artifact_hash or not self.source:
-            raise ValueError("weight provenance and hash are required")
-        if not self.card_reference:
+    def __init__(
+        self, *, artifact_path: str | Path, source: str, card_reference: str
+    ) -> None:
+        if not source.strip():
+            raise ValueError("weight provenance is required")
+        if not card_reference.strip():
             raise ValueError("weight artifact must reference a model card")
+        path = Path(artifact_path)
+        if not path.is_file():
+            raise FileNotFoundError(f"pretrained-weight artifact does not exist: {path}")
+        object.__setattr__(self, "artifact_path", str(path))
+        object.__setattr__(self, "artifact_name", path.name)
+        object.__setattr__(self, "artifact_hash", sha256_file(path))
+        object.__setattr__(self, "source", source)
+        object.__setattr__(self, "card_reference", card_reference)
+
+    def to_dict(self) -> dict[str, str]:
+        return {
+            "artifact_path": self.artifact_path,
+            "artifact_name": self.artifact_name,
+            "artifact_hash": self.artifact_hash,
+            "source": self.source,
+            "card_reference": self.card_reference,
+        }
 
 
 class MeanMajorityEstimator:
@@ -135,6 +178,29 @@ def _as_arrays(X: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return X, y
 
 
+def _resolve_arm(
+    augment_descriptors: bool, descriptor_arm: str | None
+) -> str | None:
+    """Resolve the two ways a caller names a descriptor arm to one ``DESCRIPTOR_ARMS`` value.
+
+    ``augment_descriptors=True`` keeps meaning arm A. An explicit ``descriptor_arm`` must
+    name a known arm, so a typo cannot silently drop the flag.
+    """
+    if descriptor_arm is not None:
+        if descriptor_arm not in DESCRIPTOR_ARMS:
+            raise ValueError(
+                f"unknown descriptor arm {descriptor_arm!r}; expected one of "
+                f"{list(DESCRIPTOR_ARMS)}"
+            )
+        if augment_descriptors and descriptor_arm != ARM_A:
+            raise ValueError(
+                "augment_descriptors=True is arm A; do not also pass descriptor_arm="
+                f"{descriptor_arm!r}"
+            )
+        return descriptor_arm
+    return ARM_A if augment_descriptors else None
+
+
 def _is_regression(y: np.ndarray) -> bool:
     """Regression iff the label is a real value; integer/bool/string labels are classes.
 
@@ -179,7 +245,7 @@ RUNGS: tuple[RungSpec, ...] = (
     RungSpec(model="ridge", representation=f"{FEATURE_DESCRIPTORS}+{FEATURE_MORGAN_FP}", augmentable=False,
              note="descriptors + Morgan FP, as spec §4.1 rank 1 states (regression baseline)"),
     RungSpec(model="rf-morgan", representation=FEATURE_MORGAN_FP, augmentable=True,
-             note="Morgan FP; the rung arm A augments (spec §4.1 rank 2 and row A)"),
+             note="Morgan FP; the rung's descriptor arms (curated and +217) augment (spec §4.1 rank 2 and row A)"),
     RungSpec(model="lightgbm-rdkit", representation=FEATURE_DESCRIPTORS, augmentable=False,
              note="RDKit descriptors only (spec §4.1 rank 3)"),
     RungSpec(model="gbdt-maplight-gin", representation=f"{FEATURE_DESCRIPTORS}+MapLight FP+GIN embeddings",
@@ -212,18 +278,29 @@ class ModelLadder:
 
     # -- introspection ----------------------------------------------------------------
 
-    def rung_representation(self, model_name: str, *, augment_descriptors: bool = False) -> str:
-        """Representation actually used, including the effect of the arm-A flag.
+    def rung_representation(
+        self,
+        model_name: str,
+        *,
+        augment_descriptors: bool = False,
+        descriptor_arm: str | None = None,
+    ) -> str:
+        """Representation actually used, including the effect of the descriptor arms.
 
         Invariant: for an unknown rung this raises. A rung cannot be reported with a
-        representation it does not have.
+        representation it does not have. ``augment_descriptors=True`` is the curated arm A;
+        ``descriptor_arm`` names one of ``DESCRIPTOR_ARMS`` explicitly.
         """
         spec = self._spec(model_name)
-        if augment_descriptors:
-            if spec.augmentable:
-                return f"{spec.representation}+{FEATURE_DESCRIPTORS}"
-            return f"{spec.representation} (arm A not applicable: descriptors already in representation)"
-        return spec.representation
+        arm = _resolve_arm(augment_descriptors, descriptor_arm)
+        if arm is None:
+            return spec.representation
+        if spec.augmentable:
+            return f"{spec.representation}+{ARM_FEATURE[arm]}"
+        return (
+            f"{spec.representation} (arm {ARM_LABEL[arm]} not applicable: "
+            "descriptors already in representation)"
+        )
 
     # -- training ---------------------------------------------------------------------
 
@@ -235,17 +312,19 @@ class ModelLadder:
         seed: int,
         *,
         augment_descriptors: bool = False,
+        descriptor_arm: str | None = None,
     ) -> object:
         X = np.asarray(X, dtype=float)
         y = np.asarray(y)
         if X.ndim != 2 or len(X) != len(y):
             raise ValueError("X and y must be two-dimensional and aligned")
         spec = self._spec(model_name)
-        if augment_descriptors and not spec.augmentable:
-            # Feeding arm A to a rung that already carries descriptors is a caller error, not
-            # a silent no-op: report it instead of dropping the flag.
+        arm = _resolve_arm(augment_descriptors, descriptor_arm)
+        if arm is not None and not spec.augmentable:
+            # Feeding a descriptor arm to a rung that already carries descriptors is a
+            # caller error, not a silent no-op: report it instead of dropping the flag.
             raise ValueError(
-                f"arm A does not apply to rung {model_name!r}: {spec.note}"
+                f"arm {ARM_LABEL[arm]} does not apply to rung {model_name!r}: {spec.note}"
             )
 
         if model_name == "mean-majority":
@@ -291,10 +370,10 @@ class ModelLadder:
     def _random_forest(self, X: np.ndarray, y: np.ndarray, seed: int) -> object:
         if self.task == "classification":
             return RandomForestClassifier(
-                n_estimators=300, random_state=seed, n_jobs=-1
+                n_estimators=300, random_state=seed, n_jobs=1
             ).fit(X, y)
         return RandomForestRegressor(
-            n_estimators=300, random_state=seed, n_jobs=-1
+            n_estimators=300, random_state=seed, n_jobs=1
         ).fit(X, y)
 
     def _lightgbm(self, X: np.ndarray, y: np.ndarray, seed: int) -> object:

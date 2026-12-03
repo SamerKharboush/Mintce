@@ -19,10 +19,16 @@ Design commitments, each enforced in code:
 * A rung that does not apply to the endpoint's task (ridge on a classification endpoint) is
   recorded as *skipped*, never silently swapped for a substitute.
 
-Descriptor width: the descriptor block is whatever ``chemops`` produces
-(``Featuriser`` descriptor scope ``curated`` — the spec §4.2 named set). The measured column
-count is carried in every result and card; the ladder never claims the spec's "+217 RDKit
-descriptors" when the shipped set is narrower.
+Descriptor width: two descriptor arms are measured here. Arm A appends the ``chemops``
+curated block (``Featuriser`` descriptor scope ``curated`` — the spec §4.2 named set), and the
+spec §4.1 row-A "+217 RDKit descriptor" arm appends every descriptor function the installed
+RDKit release exposes (scope ``rdkit_217``). Each block's measured column count and names
+travel in every result and card; the ladder never claims 217 when the installed set differs,
+and never lets either arm stand in for a rung's spec representation.
+
+Selection (spec §4.1 rank 7): the best-of rule is per endpoint and reads the fold's existing
+``validation_ids`` only — never the test partition, never the random split alone — with the
+protocol, metric direction and tie-break recorded in ``ladder_selection.json``.
 
 Outputs of a run over the synthetic fixture are a harness demonstration of the protocol, not
 a scientific benchmark: that is stated in every card and in the evaluation record, and no
@@ -44,15 +50,26 @@ from rdkit import Chem
 from benchmark_engine.leaderboard.schema import SeedSeries, aggregate_series, build_leaderboard
 from benchmark_engine.leakage.audit import LeakageAudit, audit_split
 from benchmark_engine.models.ladder import (
+    ARM_A,
+    ARM_FEATURE,
+    ARM_LABEL,
+    ARM_RDKIT_217,
+    ARM_SUFFIX,
     FEATURE_DESCRIPTORS,
     FEATURE_MORGAN_FP,
+    FEATURE_RDKIT_217,
     MODEL_LADDER,
     NO_REPRESENTATION,
     RUNGS,
     ModelLadder,
     RungSpec,
 )
-from benchmark_engine.models.status import MODEL_VERSION, Availability, availability_for
+from benchmark_engine.models.status import (
+    MODEL_VERSION,
+    Availability,
+    availability_for,
+    chemeleon_weight_registration,
+)
 from benchmark_engine.splits import (
     cluster_split,
     frontier_split,
@@ -61,7 +78,13 @@ from benchmark_engine.splits import (
     temporal_split,
 )
 from benchmark_engine.splits.base import SplitResult
-from chemops.descriptors import DESCRIPTOR_NAMES, Featuriser
+from chemops.descriptors import (
+    DESCRIPTOR_NAMES,
+    DESCRIPTOR_SCOPE_CURATED,
+    DESCRIPTOR_SCOPE_RDKIT_217,
+    RDKIT_DESCRIPTOR_NAMES,
+    Featuriser,
+)
 from chemops.fingerprints import MORGAN_BITS, fingerprint_matrix
 from chemops.standardize import STANDARDISATION_VERSION
 from trustbioeval.cards import NEEDS_VERIFICATION, validate_model_card
@@ -100,19 +123,41 @@ CI_METHOD = "compound_grouped_parent_five_seed_mean"
 
 #: Ladder cells trained here. Ridge is the spec §4.1 rank-1 *regression* baseline; on a
 #: classification endpoint the cell is recorded as skipped rather than substituted.
-CELLS_REGRESSION: tuple[tuple[str, bool], ...] = (
-    ("mean-majority", False),
-    ("ridge", False),
-    ("rf-morgan", False),
-    ("rf-morgan", True),
-    ("lightgbm-rdkit", False),
+#: ``descriptor_arm`` is one of ``DESCRIPTOR_ARMS`` (spec §4.1 row A) or ``None``: the curated
+#: arm and the +217 RDKit descriptor arm are separate, real feature arms on the rung the spec
+#: marks augmentable, never a substitution for another rung's representation.
+@dataclass(frozen=True)
+class _Cell:
+    model: str
+    descriptor_arm: str | None
+
+
+CELLS_REGRESSION: tuple[_Cell, ...] = (
+    _Cell("mean-majority", None),
+    _Cell("ridge", None),
+    _Cell("rf-morgan", None),
+    _Cell("rf-morgan", ARM_A),
+    _Cell("rf-morgan", ARM_RDKIT_217),
+    _Cell("lightgbm-rdkit", None),
 )
-CELLS_CLASSIFICATION: tuple[tuple[str, bool], ...] = (
-    ("mean-majority", False),
-    ("rf-morgan", False),
-    ("rf-morgan", True),
-    ("lightgbm-rdkit", False),
+CELLS_CLASSIFICATION: tuple[_Cell, ...] = (
+    _Cell("mean-majority", None),
+    _Cell("rf-morgan", None),
+    _Cell("rf-morgan", ARM_A),
+    _Cell("rf-morgan", ARM_RDKIT_217),
+    _Cell("lightgbm-rdkit", None),
 )
+
+#: Descriptor scope each arm draws on. ``arm_a`` is the curated spec §4.2 set; ``rdkit217``
+#: is every descriptor function the installed RDKit release exposes (spec §4.1 row A).
+ARM_SCOPE: dict[str, str] = {
+    ARM_A: DESCRIPTOR_SCOPE_CURATED,
+    ARM_RDKIT_217: DESCRIPTOR_SCOPE_RDKIT_217,
+}
+ARM_DESCRIPTOR_NAMES: dict[str, list[str]] = {
+    ARM_A: list(DESCRIPTOR_NAMES),
+    ARM_RDKIT_217: list(RDKIT_DESCRIPTOR_NAMES),
+}
 
 #: (model, reason) recorded when a rung is not applicable to the endpoint's task.
 SKIPPED_BY_TASK: dict[str, tuple[tuple[str, str], ...]] = {
@@ -128,6 +173,47 @@ SKIPPED_BY_TASK: dict[str, tuple[tuple[str, str], ...]] = {
 
 #: Descriptor columns chemops actually ships (measured, never assumed to be 217).
 FEATURISER_DESCRIPTOR_COUNT: int = len(DESCRIPTOR_NAMES)
+
+#: The +217 RDKit descriptor arm's measured width and names (spec §4.1 row A). The count is
+#: read from the installed descriptor list, so a release that ships a different set reports
+#: the real number instead of claiming 217.
+RDKIT_217_DESCRIPTOR_COUNT: int = len(RDKIT_DESCRIPTOR_NAMES)
+
+# ---------------------------------------------------------------------------------------
+# Selection protocol (spec §4.1 rank 7: per-endpoint best-of)
+# ---------------------------------------------------------------------------------------
+
+#: Fold the best-of rule selects on. The random split measures interpolation (spec §5.1), so
+#: a winner chosen on it is not a generalisation result and selecting on it is refused.
+SELECTION_SPLIT = "scaffold"
+
+#: The validation protocol, stated explicitly so a reader can reproduce the selection.
+VALIDATION_PROTOCOL = (
+    "fit on the fold's train_ids with train-only preprocessing; evaluate on the same "
+    "fold's frozen validation_ids; five seeds; metric aggregated with "
+    "trustbioeval.statistics.aggregate_seeds (five-seed mean); test_ids are never read"
+)
+
+#: Metric each endpoint task selects on, with its direction. A regression endpoint selects on
+#: MAE (lower is better) and a classification endpoint on AUROC (higher is better): the
+#: direction travels with the metric, so no caller has to remember which way a score points.
+SELECTION_METRIC: dict[str, str] = {"regression": "mae", "classification": "auroc"}
+METRIC_DIRECTION: dict[str, dict[str, str]] = {
+    "regression": {
+        "mae": "lower_is_better",
+        "rmse": "lower_is_better",
+        "spearman": "higher_is_better",
+    },
+    "classification": {
+        "auroc": "higher_is_better",
+        "auprc": "higher_is_better",
+        "brier": "lower_is_better",
+        "ece": "lower_is_better",
+    },
+}
+
+#: The selection tie-break, applied after the metric value so the winner is reproducible.
+TIE_BREAK_RULE = "metric value, then ladder rank in MODEL_LADDER order, then model name"
 
 
 @dataclass(frozen=True)
@@ -274,6 +360,8 @@ class LadderEvaluation:
     model_cards: list[dict[str, Any]]
     descriptor_count: int
     descriptor_names: list[str]
+    descriptor_arms: list[dict[str, Any]]
+    validation_selection: dict[str, Any] | None
     split_manifest_hashes: dict[str, str]
     checks: dict[str, dict[str, Any]]
 
@@ -315,6 +403,8 @@ class LadderEvaluation:
             "undefined_series": self.undefined_series,
             "descriptor_count": self.descriptor_count,
             "descriptor_names": self.descriptor_names,
+            "descriptor_arms": self.descriptor_arms,
+            "validation_selection": self.validation_selection,
             "split_manifest_hashes": self.split_manifest_hashes,
             "checks": self.checks,
         }
@@ -325,46 +415,258 @@ class LadderEvaluation:
 # ---------------------------------------------------------------------------------------
 
 class SelectionOnRandomSplitError(ValueError):
-    """Raised when selection is attempted on the random split alone (Phase 3 gate)."""
+    """Raised when selection is attempted on the random split alone."""
+
+
+class SelectionFromTestMetricsError(ValueError):
+    """Raised when leaderboard test metrics are passed as model-selection evidence."""
 
 
 def selection_input(
     targets: Sequence[LadderMetricTarget], *, split: str, metric: str
 ) -> dict[str, dict[str, Any]]:
-    """Selection input for exactly one split, refusing the random split.
+    """Reject test-set leaderboard metrics as selection evidence.
 
-    A caller asking for the best rung on the random split alone gets an exception, not an
-    answer: the random split measures interpolation (spec §5.1), so a winner chosen on it is
-    not a generalisation result. The Phase 4 best-of rule needs a generalising split.
+    ``LadderMetricTarget`` contains held-out *test* metrics. Model selection must instead use
+    the frozen validation partition via :func:`_validation_selection`; retaining this guard
+    prevents callers from accidentally treating any split's test metrics as validation.
+    """
+    del targets, metric
+    if split not in SPLIT_ORDER:
+        raise ValueError(f"unknown split {split!r}; expected one of {list(SPLIT_ORDER)}")
+    if split == "random":
+        raise SelectionOnRandomSplitError(
+            "model selection on the random split alone is refused: the random split measures "
+            "interpolation within the training distribution (spec §5.1); test metrics are "
+            "never selection evidence. Use the frozen validation-selection record instead."
+        )
+    raise SelectionFromTestMetricsError(
+        "leaderboard targets contain held-out test metrics and cannot be used for model "
+        "selection; use the run's validation_selection record, which evaluates only the "
+        "frozen validation_ids"
+    )
+
+
+# ---------------------------------------------------------------------------------------
+# Per-endpoint best-of (spec §4.1 rank 7), measured on the frozen validation partition
+# ---------------------------------------------------------------------------------------
+
+def _validation_selection(
+    table: LabelledTable,
+    *,
+    folds: dict[str, Any],
+    ladder: ModelLadder,
+    split: str = SELECTION_SPLIT,
+    metric: str | None = None,
+) -> dict[str, Any]:
+    """Best-of across families for ONE endpoint, from validation evidence only.
+
+    The rule: fit on the fold's train_ids (train-only preprocessing), evaluate on that fold's
+    existing ``validation_ids``, five seeds, aggregate with ``aggregate_seeds``, then take the
+    best candidate in the metric's direction with the recorded tie-break.
+
+    Refusals and honest absences, all measured:
+    * the random split is refused (it measures interpolation, spec §5.1);
+    * the test partition is never read, so test metrics can never be selection evidence;
+    * a candidate whose metric is undefined on this fold is *excluded* with a reason, never
+      scored 0 and never chosen;
+    * a candidate that is an unavailable rung is recorded with its availability probe, never
+      given a value;
+    * an empty validation partition produces no selection, with that reason recorded;
+    * nothing here chooses a winner across endpoints: the record is per LabelledTable, which
+      is one target variant and one assay type (AGENTS rule 1).
     """
     if split == "random":
         raise SelectionOnRandomSplitError(
             "model selection on the random split alone is refused: the random split measures "
-            "interpolation within the training distribution (spec §5.1). Select on a "
-            "generalising split (scaffold, cluster, temporal, structural_frontier) instead."
+            "interpolation within the training distribution (spec §5.1). The best-of rule "
+            "selects on a generalising fold's validation partition instead."
         )
     if split not in SPLIT_ORDER:
-        raise ValueError(f"unknown split {split!r}; expected one of {list(SPLIT_ORDER)}")
-    selected: dict[str, dict[str, Any]] = {}
-    for target in targets:
-        if target.split != split or target.metric != metric:
+        raise ValueError(f"unknown selection split {split!r}; expected one of {list(SPLIT_ORDER)}")
+    task_metrics = _metrics_for(table.task)
+    chosen_metric = metric or SELECTION_METRIC[table.task]
+    if chosen_metric not in task_metrics:
+        raise ValueError(
+            f"metric {chosen_metric!r} is not a {table.task} endpoint metric "
+            f"({list(task_metrics)}); selection would mix two directions"
+        )
+    direction = METRIC_DIRECTION[table.task][chosen_metric]
+    fold = folds[split]
+    record: dict[str, Any] = {
+        "endpoint": table.endpoint,
+        "task": table.task,
+        "target_variant": table.target_variant,
+        "assay_type": table.assay_type,
+        "dataset_version": table.dataset_version,
+        "standardisation_version": table.standardisation_version,
+        "selection_rule": "per-endpoint best-of across families (spec §4.1 rank 7)",
+        "protocol": {
+            "selection_fold": split,
+            "metric": chosen_metric,
+            "direction": direction,
+            "aggregate": "five_seed_mean",
+            "seeds": [int(s) for s in ladder.seeds],
+            "procedure": VALIDATION_PROTOCOL,
+            "evidence_partition": "validation_ids of the selection fold, reused as the "
+            "frozen validation partition",
+            "tie_break": TIE_BREAK_RULE,
+        },
+        "split": split,
+        "split_manifest_hash": fold.manifest_hash,
+        "n_train": len(fold.result.train_ids),
+        "n_validation": len(fold.result.validation_ids),
+        "metric": chosen_metric,
+        "direction": direction,
+        "candidates": [],
+        "selected": None,
+        "excluded": [],
+        "unavailable": [],
+        "reason": None,
+    }
+
+    for rung in MODEL_LADDER:
+        availability = availability_for(
+            rung,
+            endpoint=table.endpoint,
+            split=split,
+            model_version=MODEL_VERSION,
+        )
+        if not availability.available:
+            record["unavailable"].append(
+                {
+                    "model": rung,
+                    "model_version": MODEL_VERSION,
+                    "availability": availability.to_dict(),
+                }
+            )
+
+    validation_ids = list(fold.result.validation_ids)
+    if not validation_ids:
+        record["reason"] = (
+            f"the {split!r} fold's grouping produced an empty validation partition at the "
+            "spec §5.1 80/10/10 nominal fractions; there is no frozen validation evidence to "
+            "select on, so no candidate is selected and no score is invented"
+        )
+        return record
+
+    train_ids = list(fold.result.train_ids)
+    y_train = table.y[[table.ids.index(c) for c in train_ids]]
+    y_validation = table.y[[table.ids.index(c) for c in validation_ids]]
+    validation_mols = [table.mols[c] for c in validation_ids]
+    # The validation featurisation is fitted on the fold's TRAIN molecules only; the
+    # validation block is a transform of the frozen validation partition, and the invariant-7
+    # check inside ``_fit_preprocessing`` guards the train statistics.
+    fold_blocks: dict[str, tuple[np.ndarray, np.ndarray, int]] = {}
+
+    def _validation_blocks(arm: str | None) -> tuple[np.ndarray, np.ndarray, int]:
+        scope = ARM_SCOPE[arm] if arm in ARM_SCOPE else DESCRIPTOR_SCOPE_CURATED
+        if scope not in fold_blocks:
+            fold_blocks[scope] = _fit_preprocessing(
+                fold.train_mols, validation_mols, scope
+            )
+        return fold_blocks[scope]
+
+    candidates: list[dict[str, Any]] = []
+    excluded: list[dict[str, Any]] = []
+
+    for cell in _cells_for(table.task):
+        spec = _spec_for(cell.model)
+        arm = cell.descriptor_arm
+        representation = _representation_for(spec, arm)
+        train_block, val_block, n_desc = _validation_blocks(arm)
+        train_X, val_X = _select_columns(
+            train_block, val_block, representation, n_desc=n_desc
+        )
+        per_seed: list[float] = []
+        undefined_reason: str | None = None
+        for seed in ladder.seeds:
+            estimator = ladder.train_one(
+                cell.model, train_X, y_train, seed, descriptor_arm=arm
+            )
+            score = _predict(estimator, val_X, task=table.task)
+            if score.shape != y_validation.shape:
+                raise ValueError(
+                    f"{cell.model!r} returned {score.shape[0]} validation predictions for "
+                    f"{len(y_validation)} validation labels on {split!r}"
+                )
+            if not np.isfinite(score).all():
+                raise ValueError(
+                    f"{cell.model!r} returned non-finite validation predictions on {split!r}"
+                )
+            try:
+                per_seed.append(float(_metric_value(chosen_metric, y_validation, score)))
+            except ValueError as exc:
+                undefined_reason = f"metric undefined on this fold: {exc}"
+        if undefined_reason is not None or any(not math.isfinite(v) for v in per_seed):
+            reason = undefined_reason or (
+                "metric returned a non-finite value on this validation partition (e.g. "
+                "Spearman on constant predictions or a single-class validation partition)"
+            )
+            excluded.append(
+                {
+                    "model": _model_name(cell.model, arm),
+                    "model_version": _model_version(arm),
+                    "representation": representation,
+                    "reason": reason,
+                }
+            )
             continue
-        agg = aggregate_seeds(list(target.per_seed))
-        selected[f"{target.model}@{target.model_version}"] = {
-            "split": split,
-            "metric": metric,
-            "mean": agg.mean,
-            "std": agg.std,
-            "n_seeds": agg.n_seeds,
-            "per_seed": [float(v) for v in target.per_seed],
-            "ci_low": None if target.ci_low is None else float(target.ci_low),
-            "ci_high": None if target.ci_high is None else float(target.ci_high),
-            "ci_unavailable_reason": target.ci_unavailable_reason,
-            "representation": target.representation,
+        agg = aggregate_seeds(per_seed)
+        candidates.append(
+            {
+                "model": _model_name(cell.model, arm),
+                "model_version": _model_version(arm),
+                "representation": representation,
+                "metric": chosen_metric,
+                "per_seed": [float(v) for v in per_seed],
+                "mean": agg.mean,
+                "std": agg.std,
+                "n_seeds": agg.n_seeds,
+                "n_train": len(train_ids),
+                "n_validation": len(validation_ids),
+                "ladder_rank": MODEL_LADDER.index(cell.model),
+                "rank": None,
+            }
+        )
+
+    record["candidates"] = candidates
+    record["excluded"] = excluded
+    if candidates:
+        candidates.sort(
+            key=lambda c: (
+                c["mean"] if direction == "lower_is_better" else -c["mean"],
+                c["ladder_rank"],
+                c["model"],
+            )
+        )
+        for position, candidate in enumerate(candidates, start=1):
+            candidate["rank"] = position
+        winner = candidates[0]
+        record["selected"] = {
+            "model": winner["model"],
+            "model_version": winner["model_version"],
+            "representation": winner["representation"],
+            "metric": chosen_metric,
+            "mean": winner["mean"],
+            "std": winner["std"],
+            "n_validation": winner["n_validation"],
+            "rank": 1,
+            "margin_to_runner_up": (
+                (
+                    candidates[1]["mean"] - winner["mean"]
+                    if direction == "lower_is_better"
+                    else winner["mean"] - candidates[1]["mean"]
+                )
+                if len(candidates) > 1 else None
+            ),
         }
-    if not selected:
-        raise ValueError(f"no measured targets for split={split!r} metric={metric!r}")
-    return selected
+    else:
+        record["reason"] = (
+            f"no candidate has a defined {chosen_metric!r} value on this fold's validation "
+            "partition; no winner is selected and no score is invented"
+        )
+    return record
 
 
 # ---------------------------------------------------------------------------------------
@@ -372,15 +674,23 @@ def selection_input(
 # ---------------------------------------------------------------------------------------
 
 def _fit_preprocessing(
-    train_mols: Sequence[Chem.Mol], test_mols: Sequence[Chem.Mol]
+    train_mols: Sequence[Chem.Mol],
+    test_mols: Sequence[Chem.Mol],
+    descriptor_scope: str = DESCRIPTOR_SCOPE_CURATED,
 ) -> tuple[np.ndarray, np.ndarray, int]:
     """Fit the featuriser on TRAIN molecules only; transform both inference-only.
 
-    Returns ``(train_block, test_block, n_descriptors)``. The featuriser's recorded train
-    statistics are checked after the test transform and a change raises, so a leak cannot
+    Returns ``(train_block, test_block, n_descriptors)``. ``descriptor_scope`` picks the
+    descriptor block (curated spec §4.2 set, or the installed RDKit list for the +217 arm);
+    either way the statistics come from the training molecules only. The featuriser's recorded
+    train statistics are checked after the test transform and a change raises, so a leak cannot
     silently pass through (spec §3.7 invariant 7).
     """
-    featuriser = Featuriser(with_descriptors=True, imputer_fill=0.0).fit(list(train_mols))
+    featuriser = Featuriser(
+        with_descriptors=True,
+        imputer_fill=0.0,
+        descriptor_scope=descriptor_scope,
+    ).fit(list(train_mols))
     train_block = np.asarray(featuriser.transform(list(train_mols)), dtype=float)
     n_desc = int(featuriser.column_spec()["n_descriptors"])
     snapshot = (
@@ -426,10 +736,11 @@ def _select_columns(
         if desc_train is None or desc_test is None:
             raise ValueError("no descriptor block was produced")
         return desc_train, desc_test
-    if representation == f"{FEATURE_DESCRIPTORS}+{FEATURE_MORGAN_FP}":
-        return train_block, test_block
-    if representation == f"{FEATURE_MORGAN_FP}+{FEATURE_DESCRIPTORS}":
-        # Arm A on a Morgan rung: the featuriser's block is already fp-then-descriptors.
+    if representation in (f"{FEATURE_DESCRIPTORS}+{FEATURE_MORGAN_FP}",
+                          f"{FEATURE_MORGAN_FP}+{FEATURE_DESCRIPTORS}",
+                          f"{FEATURE_MORGAN_FP}+{FEATURE_RDKIT_217}"):
+        # Arm A on a Morgan rung and the +217 arm: the block is already fp-then-descriptors,
+        # where the descriptor half is the arm's own measured scope.
         return train_block, test_block
     raise ValueError(f"no feature selection for representation {representation!r}")
 
@@ -643,15 +954,17 @@ class LadderRunner:
                 continue
 
             train_ids, test_ids = fold.result.train_ids, fold.result.test_ids
-            train_block, test_block, n_desc = _fold_preprocessing(fold)
+            # One featurisation per descriptor scope actually used by this fold's cells, each
+            # fitted on the fold's TRAIN molecules only.
+            fold_blocks: dict[str, tuple[np.ndarray, np.ndarray, int]] = {}
             groups = np.asarray([table.parent_map[c] for c in test_ids], dtype=object)
             cells = _cells_for(table.task)
 
-            for model, arm_a in cells:
-                spec = _spec_for(model)
-                representation = spec.representation
-                if arm_a:
-                    representation = f"{representation}+{FEATURE_DESCRIPTORS}"
+            for cell in cells:
+                spec = _spec_for(cell.model)
+                arm = cell.descriptor_arm
+                representation = _representation_for(spec, arm)
+                train_block, test_block, n_desc = _fold_blocks(fold, arm, fold_blocks)
                 y_train = table.y[[index[c] for c in train_ids]]
                 y_test = table.y[[index[c] for c in test_ids]]
                 per_seed: dict[str, list[float]] = {m: [] for m in _metrics_for(table.task)}
@@ -663,17 +976,17 @@ class LadderRunner:
                         train_block, test_block, representation, n_desc=n_desc
                     )
                     estimator = ladder.train_one(
-                        model, train_X, y_train, seed, augment_descriptors=arm_a
+                        cell.model, train_X, y_train, seed, descriptor_arm=arm
                     )
                     score = _predict(estimator, test_X, task=table.task)
                     if score.shape != y_test.shape:
                         raise ValueError(
-                            f"{model!r} returned {score.shape[0]} predictions for "
+                            f"{cell.model!r} returned {score.shape[0]} predictions for "
                             f"{len(y_test)} test labels on {split!r}"
                         )
                     if not np.isfinite(score).all():
                         raise ValueError(
-                            f"{model!r} returned non-finite predictions on {split!r}; "
+                            f"{cell.model!r} returned non-finite predictions on {split!r}; "
                             "no metric or prediction artifact is emitted"
                         )
                     scores_per_seed.append(np.asarray(score, dtype=float))
@@ -691,8 +1004,8 @@ class LadderRunner:
                             standardisation_version=table.standardisation_version,
                             split=split,
                             split_manifest_hash=fold.manifest_hash,
-                            model=_model_name(model, arm_a),
-                            model_version=_model_version(arm_a),
+                            model=_model_name(cell.model, arm),
+                            model_version=_model_version(arm),
                             seed=seed,
                             compound_id=compound_id,
                             observed_label=float(label),
@@ -717,8 +1030,8 @@ class LadderRunner:
                                 )
                             undefined.append(
                                 _undefined(
-                                    table, split, model, arm_a, metric,
-                                    undefined_reason,
+                                    table, split, cell.model, arm,
+                                    metric, undefined_reason,
                                 )
                             )
                         per_seed[metric].append(float(value))
@@ -731,14 +1044,14 @@ class LadderRunner:
                         y_test,
                         scores_per_seed,
                         groups=groups,
-                        boot_seed=self.bootstrap_seed + _metric_offset(metric, model),
+                        boot_seed=self.bootstrap_seed + _metric_offset(metric, cell.model),
                         n_bootstrap=self.bootstrap_resamples,
                         alpha=self.ci_alpha,
                     )
                     if ci_reason is not None:
                         undefined.append(
                             _undefined(
-                                table, split, model, arm_a, metric,
+                                table, split, cell.model, arm, metric,
                                 f"confidence interval unavailable: {ci_reason}",
                             )
                         )
@@ -746,8 +1059,8 @@ class LadderRunner:
                         LadderMetricTarget(
                             endpoint=table.endpoint,
                             split=split,
-                            model=_model_name(model, arm_a),
-                            model_version=_model_version(arm_a),
+                            model=_model_name(cell.model, arm),
+                            model_version=_model_version(arm),
                             metric=metric,
                             per_seed=values,
                             n_train=len(train_ids),
@@ -761,7 +1074,7 @@ class LadderRunner:
                             ci_high=ci_high,
                             ci_method=CI_METHOD,
                             ci_unavailable_reason=ci_reason,
-                            arm_a=arm_a,
+                            arm_a=arm == ARM_A,
                         )
                     )
 
@@ -785,6 +1098,10 @@ class LadderRunner:
             model_cards=_cards(table, targets, unavailable, seeds=list(self.seeds)),
             descriptor_count=FEATURISER_DESCRIPTOR_COUNT,
             descriptor_names=list(DESCRIPTOR_NAMES),
+            descriptor_arms=_descriptor_arms(table.task),
+            validation_selection=_validation_selection(
+                table, folds=folds, ladder=ladder, split=SELECTION_SPLIT
+            ),
             split_manifest_hashes={name: folds[name].manifest_hash for name in SPLIT_ORDER},
             checks={name: _audit_detail(folds[name].audit) for name in SPLIT_ORDER},
         )
@@ -882,9 +1199,38 @@ class LadderRunner:
         return out
 
 
-def _fold_preprocessing(fold: _Fold) -> tuple[np.ndarray, np.ndarray, int]:
+def _fold_blocks(
+    fold: "_Fold",
+    arm: str | None,
+    cache: dict[str, tuple[np.ndarray, np.ndarray, int]],
+) -> tuple[np.ndarray, np.ndarray, int]:
+    """Featurised fold for one cell's descriptor arm, cached per descriptor scope.
+
+    Every scope is fitted on the fold's TRAIN molecules only; caching per scope means the
+    +217 block is built once per fold, never once per model.
+    """
+    scope = ARM_SCOPE[arm] if arm in ARM_SCOPE else DESCRIPTOR_SCOPE_CURATED
+    if scope not in cache:
+        cache[scope] = _fold_preprocessing(fold, descriptor_scope=scope)
+    return cache[scope]
+
+
+def _fold_preprocessing(
+    fold: "_Fold", descriptor_scope: str = DESCRIPTOR_SCOPE_CURATED
+) -> tuple[np.ndarray, np.ndarray, int]:
     """Fit preprocessing on the fold's TRAIN molecules only; transform test inference-only."""
-    return _fit_preprocessing(fold.train_mols, fold.test_mols)
+    return _fit_preprocessing(fold.train_mols, fold.test_mols, descriptor_scope)
+
+
+def _representation_for(spec: RungSpec, arm: str | None) -> str:
+    """Representation a cell actually uses: the rung's spec representation plus its arm's block.
+
+    Invariant: the representation is derived from the spec row and the arm name, never from
+    the data, so a cell cannot be reported with features it did not declare.
+    """
+    if arm is None:
+        return spec.representation
+    return f"{spec.representation}+{ARM_FEATURE[arm]}"
 
 
 # ---------------------------------------------------------------------------------------
@@ -906,7 +1252,7 @@ def _seeds_are_five_distinct(seeds: tuple[int, ...]) -> None:
 
 
 def _undefined(
-    table: LabelledTable, split: str, model: str, arm_a: bool, metric: str, reason: str
+    table: LabelledTable, split: str, model: str, arm: str | None, metric: str, reason: str
 ) -> dict[str, Any]:
     """An explicit "this was not measured" record, never a number."""
     return {
@@ -914,13 +1260,13 @@ def _undefined(
         "target_variant": table.target_variant,
         "assay_type": table.assay_type,
         "split": split,
-        "model": _model_name(model, arm_a),
+        "model": _model_name(model, arm),
         "metric": metric,
         "reason": reason,
     }
 
 
-def _cells_for(task: str) -> tuple[tuple[str, bool], ...]:
+def _cells_for(task: str) -> tuple[_Cell, ...]:
     if task == "classification":
         return CELLS_CLASSIFICATION
     return CELLS_REGRESSION
@@ -933,12 +1279,13 @@ def _spec_for(model: str) -> RungSpec:
     raise ValueError(f"model '{model}' is not a rung of MODEL_LADDER")
 
 
-def _model_name(model: str, arm_a: bool) -> str:
-    return f"{model}+descriptors" if arm_a else model
+def _model_name(model: str, arm: str | None = None) -> str:
+    return model if arm is None else f"{model}+{ARM_SUFFIX[arm]}"
 
 
-def _model_version(arm_a: bool) -> str:
-    return MODEL_VERSION + ("-armA" if arm_a else "")
+def _model_version(arm: str | None = None) -> str:
+    suffix = "" if arm is None else f"-{ARM_LABEL[arm].replace(' ', '')}"
+    return MODEL_VERSION + suffix
 
 
 def _metrics_for(task: str) -> tuple[str, ...]:
@@ -1095,7 +1442,7 @@ def _card(
         "model_name": f"{table.endpoint}--{model}",
         "model": model,
         "intended_use": (
-            "Phase 3 baseline ladder rung for generalisation measurement; not for safety or "
+            "Baseline ladder rung for generalisation measurement; not for safety or "
             "promising claims (AGENTS rule 2) and not a production predictor."
         ),
         "endpoint": table.endpoint,
@@ -1104,7 +1451,7 @@ def _card(
         "dataset_version": table.dataset_version,
         "splits": list(SPLIT_ORDER),
         "calibration_report": (
-            "not run in Phase 3: calibration and abstention are Phase 5 deliverables "
+            "not run: calibration and abstention are Phase 5 deliverables "
             "(spec §4.3-4.4), so no selective coverage or threshold is reported here"
         ),
         "applicability_domain_limitations": (
@@ -1127,15 +1474,7 @@ def _card(
         "representation": representation,
         "seeds": [int(s) for s in seeds],
         "arm_a_descriptor_augmentation": arm_a,
-        "descriptor_block": {
-            "scope": "curated (chemops DESCRIPTOR_NAMES, spec §4.2 set)",
-            "n_descriptors": FEATURISER_DESCRIPTOR_COUNT,
-            "descriptor_names": list(DESCRIPTOR_NAMES),
-            "note": (
-                "spec §4.1 row A says +217 RDKit descriptors; the shipped chemops set is the "
-                "curated spec §4.2 set, so the real count is recorded, not claimed"
-            ),
-        },
+        "descriptor_block": _descriptor_block_for(representation),
         "morgan_bits": MORGAN_BITS,
         "status": status,
     }
@@ -1145,7 +1484,75 @@ def _card(
     else:
         card["unavailable_reason"] = reason
         card["measured_metrics"] = None
+    if model == "chemprop-v2-chemeleon":
+        card["pretrained_weight_provenance"] = _provenance_string()
+        card["pretrained_weight_registration"] = chemeleon_weight_registration()
     return card
+
+
+def _descriptor_block_for(representation: str) -> dict[str, Any]:
+    """Descriptor block the representation actually used, with the measured count and names.
+
+    The +217 arm (spec §4.1 row A) records the installed RDKit descriptor list; every other
+    representation records the curated spec §4.2 set. In both cases the count is measured, so
+    nothing claims 217 unless the installed set really is 217 wide.
+    """
+    if FEATURE_RDKIT_217 in representation:
+        return {
+            "scope": DESCRIPTOR_SCOPE_RDKIT_217,
+            "n_descriptors": RDKIT_217_DESCRIPTOR_COUNT,
+            "descriptor_names": list(RDKIT_DESCRIPTOR_NAMES),
+            "note": (
+                "the +217 RDKit descriptor arm (spec §4.1 row A) uses every descriptor "
+                "function the installed RDKit release exposes; the measured count is recorded "
+                "above and is never asserted to be 217 when the installed set differs"
+            ),
+        }
+    return {
+        "scope": DESCRIPTOR_SCOPE_CURATED,
+        "n_descriptors": FEATURISER_DESCRIPTOR_COUNT,
+        "descriptor_names": list(DESCRIPTOR_NAMES),
+        "note": (
+            "spec §4.1 row A also defines a +217 RDKit descriptor arm; that arm is a separate "
+            "cell (rf-morgan+rdkit217) over the installed RDKit descriptor list, while this "
+            "card's representation uses the curated spec §4.2 set, so the real curated count "
+            "is recorded rather than claimed"
+        ),
+    }
+
+
+def _provenance_string() -> str:
+    """One-line provenance statement for the ladder-top card (spec §8 A1)."""
+    registration = chemeleon_weight_registration()
+    recorded = registration["recorded_sha256"]
+    return (
+        f"CheMeleon pretrained weights required for the ladder top: artifact "
+        f"{registration['artifact_name']} at {registration['artifact_path']}, recorded sha256 "
+        f"{recorded if recorded else 'not recorded'}, source {registration['source']}, card "
+        f"reference {registration['card_reference']}; registration status "
+        f"{registration['status']} (measured), so this rung runs only with a real artifact, a "
+        "verified SHA-256 content hash, a source and a card reference. No metric, weight or "
+        "substitute is produced while it is unverified."
+    )
+
+
+def _descriptor_arms(task: str) -> list[dict[str, Any]]:
+    """Measured descriptor arms this task's cells train, recorded with their real names."""
+    arms: list[dict[str, Any]] = []
+    for arm in dict.fromkeys(cell.descriptor_arm for cell in _cells_for(task)):
+        if arm is None:
+            continue
+        arms.append(
+            {
+                "arm": arm,
+                "label": ARM_LABEL[arm],
+                "feature_block": ARM_FEATURE[arm],
+                "descriptor_scope": ARM_SCOPE[arm],
+                "n_descriptors": len(ARM_DESCRIPTOR_NAMES[arm]),
+                "descriptor_names": list(ARM_DESCRIPTOR_NAMES[arm]),
+            }
+        )
+    return arms
 
 
 # ---------------------------------------------------------------------------------------
@@ -1164,6 +1571,8 @@ def write_ladder_artifacts(evaluation: LadderEvaluation, out_dir: str | Path) ->
     _write_json(out / "ladder_metrics.json", evaluation.to_dict())
     _write_json(out / "ladder_predictions.json", [p.to_dict() for p in evaluation.predictions])
     _write_json(out / "unavailable_rungs.json", [u.to_dict() for u in evaluation.unavailable])
+    if evaluation.validation_selection is not None:
+        _write_json(out / "ladder_selection.json", evaluation.validation_selection)
     for card in evaluation.model_cards:
         (out / "model_cards" / f"{card['model_name']}.yaml").write_text(
             yaml.safe_dump(card, sort_keys=True), encoding="utf-8", newline="\n"
@@ -1173,6 +1582,7 @@ def write_ladder_artifacts(evaluation: LadderEvaluation, out_dir: str | Path) ->
         "ladder_metrics.json",
         "ladder_predictions.json",
         "unavailable_rungs.json",
+        *([] if evaluation.validation_selection is None else ["ladder_selection.json"]),
         *sorted(p.name for p in (out / "model_cards").iterdir()),
     ]
 
