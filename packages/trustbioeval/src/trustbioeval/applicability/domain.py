@@ -71,7 +71,10 @@ def tanimoto_similarity(query: np.ndarray, reference: np.ndarray) -> np.ndarray:
     if q.shape[1] != r.shape[1]:
         raise ValueError("fingerprint widths differ")
     intersection = q.astype(np.int32) @ r.astype(np.int32).T
-    union = q.sum(axis=1)[:, None] + r.sum(axis=0)[None, :] - intersection
+    # Union is per-pair: popcount(query_i) + popcount(reference_j) - intersection.
+    # Summing the reference along axis 0 would sum per-column bit counts, not popcounts,
+    # and only broadcasts when n_reference == n_query.
+    union = q.sum(axis=1)[:, None] + r.sum(axis=1)[None, :] - intersection
     return np.divide(intersection, union, out=np.zeros_like(intersection, dtype=float), where=union > 0)
 
 

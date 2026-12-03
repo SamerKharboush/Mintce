@@ -79,6 +79,11 @@ Behaviour:
   record the measured descriptor names and count. CheMeleon remains unavailable while the
   runtime or a real artifact with verified SHA-256 provenance is absent; the card records that
   status without fabricated weights or metrics.
+- **Phase 5 calibration gate.** Calibration emits its thresholds from held-out calibration and
+  validation data. Shift-weighted coverage and risk are calculated on the same accepted set
+  produced by the public abstention and applicability-domain rules; an infeasible constraint
+  raises rather than returning a passing-looking record. The unweighted split-conformal
+  comparison remains covered by the seeded covariate-shift regression/classification tests.
 - **Synthetic-fixture caveat.** Running this over `datasets/fixtures/egfr_synthetic.csv`
   demonstrates the protocol. Every card is marked `demonstration_only: true` and no model
   score is ever a safety or promising claim (AGENTS rules 1–4): the folds are tiny, and a

@@ -6,8 +6,16 @@ alpha whose accepted-set, shift-weighted empirical coverage reaches ``1-alpha`` 
 whose risk-at-coverage is at or below the caller's target. Infeasible inputs raise;
 the job never silently reports a threshold that fails the constraints.
 
-Coverage intervals and aggregates use the project bootstrap helper; classification
-risk-at-coverage uses the project risk-coverage curve (now weighted-capable).
+Risk is measured **on the accepted set itself**: the weighted error of the compounds
+the gates admit. It is not read off a confidence-ranked risk-coverage curve at a
+matching scalar coverage — a curve indexed by confidence answers a different question
+(greedy confidence ordering) than the abstention gate (nonconformity + AD +
+disagreement), and equality of the two coverage numbers does not imply equality of the
+two error sets. The accepted mask is exactly the public abstention decision:
+``not abstain`` under :func:`trustbioeval.abstention.classification_decision` /
+:func:`trustbioeval.abstention.regression_decision` with these thresholds, where the
+domain ``out`` status comes from :class:`trustbioeval.applicability.DomainThresholds`
+built from ``s_star, s_out, s_distribution``.
 
 Alpha is allocated across the independent acceptance gates (predictor, nearest-neighbour
 AD, training-density AD, disagreement) so their intersection still targets ``1-alpha``.
@@ -21,9 +29,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from trustbioeval.abstention import classification_decision, regression_decision
+from trustbioeval.applicability import DomainThresholds
 from trustbioeval.conformal._quantile import weighted_quantile
-from trustbioeval.risk_coverage import risk_coverage_curve
-from trustbioeval.statistics.bootstrap import bootstrap_ci
+from trustbioeval.metrics._validation import validate_labels, validate_probabilities
 
 
 @dataclass(frozen=True)
@@ -65,6 +74,7 @@ class CalibrationThresholds:
     risk: float
     risk_ci: tuple[float, float]
     risk_target: float
+    coverage_tolerance: float
     n_calibration: int
     n_validation: int
 
@@ -85,6 +95,7 @@ class CalibrationThresholds:
             "risk_ci_low": self.risk_ci[0],
             "risk_ci_high": self.risk_ci[1],
             "risk_target": self.risk_target,
+            "coverage_tolerance": self.coverage_tolerance,
             "n_calibration": self.n_calibration,
             "n_validation": self.n_validation,
         }
@@ -97,10 +108,61 @@ def _array(values: np.ndarray, name: str) -> np.ndarray:
     return x
 
 
-def _risk_at_coverage(labels: np.ndarray, probabilities: np.ndarray, weights: np.ndarray, coverage: float) -> float:
-    coverages, risks = risk_coverage_curve(labels, probabilities, n_points=100, weights=weights)
-    idx = min(int(np.searchsorted(coverages, coverage, side="left")), len(coverages) - 1)
-    return float(risks[idx])
+def _weights(values: np.ndarray, name: str) -> np.ndarray:
+    """Importance weights: finite, non-negative, with positive total mass.
+
+    Invariant: a silent fallback to uniform weights would invalidate every coverage
+    claim downstream, so a bad weight vector is a loud error here.
+    """
+    w = _array(values, name)
+    if np.any(w < 0.0):
+        raise ValueError(f"{name} must be non-negative (negative importance weight has no meaning)")
+    if float(w.sum()) <= 0.0:
+        raise ValueError(f"{name} must have positive total mass")
+    return w
+
+
+def _nonnegative(values: np.ndarray, name: str) -> np.ndarray:
+    """Magnitude arrays (half-widths, disagreements, absolute errors)."""
+    x = _array(values, name)
+    if np.any(x < 0.0):
+        raise ValueError(f"{name} must be non-negative")
+    return x
+
+
+def _unit_interval(values: np.ndarray, name: str) -> np.ndarray:
+    """Similarities, which by the Tanimoto contract lie in [0, 1]."""
+    x = _array(values, name)
+    if np.any(x < 0.0) or np.any(x > 1.0):
+        raise ValueError(f"{name} must lie in [0, 1] (Tanimoto similarity contract)")
+    return x
+
+
+def _weighted_ratio_ci(
+    numerator_values: np.ndarray,
+    denominator_weights: np.ndarray,
+    *,
+    n_bootstrap: int,
+    seed: int,
+) -> tuple[float, float]:
+    """Bootstrap a paired weighted ratio without changing its denominator semantics."""
+    if n_bootstrap < 1:
+        raise ValueError("n_bootstrap must be positive")
+    rng = np.random.default_rng(seed)
+    n = len(numerator_values)
+    estimates = np.empty(n_bootstrap, dtype=float)
+    for draw in range(n_bootstrap):
+        indices = rng.integers(0, n, size=n)
+        denominator = float(denominator_weights[indices].sum())
+        if denominator <= 0.0:
+            raise ValueError(
+                "bootstrap draw has zero denominator weight; confidence interval is undefined"
+            )
+        estimates[draw] = float(numerator_values[indices].sum()) / denominator
+    return (
+        float(np.percentile(estimates, 2.5)),
+        float(np.percentile(estimates, 97.5)),
+    )
 
 
 def calibrate_thresholds(
@@ -118,9 +180,10 @@ def calibrate_thresholds(
 
     Invariant: ``alpha`` is the smallest candidate meeting both constraints, so the job
     prefers retaining predictions over needless abstention. Weights are applied to
-    coverage, to risk-coverage and to every threshold quantile. The finite-sample
-    tolerance is a numerical allowance for discretisation, not a scientific cutoff; it
-    is reported through the achieved coverage in the returned record.
+    coverage, to risk and to every threshold quantile. The finite-sample tolerance is a
+    numerical allowance for discretisation of the weighted-quantile step, not a
+    scientific cutoff; it is reported alongside the achieved coverage in the returned
+    record.
 
     Parameters
     ----------
@@ -135,39 +198,44 @@ def calibrate_thresholds(
     if not np.isfinite(target_risk) or target_risk < 0.0:
         raise ValueError("risk_target must be finite and non-negative")
     tol = float(coverage_tolerance)
-    if not np.isfinite(tol) or tol < 0.0:
-        raise ValueError("coverage_tolerance must be finite and non-negative")
+    if not np.isfinite(tol) or not 0.0 <= tol < 1.0:
+        raise ValueError("coverage_tolerance must be finite and lie in [0, 1)")
+    if n_bootstrap < 1:
+        raise ValueError("n_bootstrap must be positive")
 
     cal_scores = _array(calibration.scores, "calibration.scores")
-    cal_weights = _array(calibration.weights, "calibration.weights")
+    cal_weights = _weights(calibration.weights, "calibration.weights")
     if len(cal_scores) != len(cal_weights):
         raise ValueError("calibration scores and weights differ in length")
 
     val_scores = _array(validation.scores, "validation.scores")
-    w = _array(validation.weights, "validation.weights")
-    half_widths = _array(validation.half_widths, "validation.half_widths")
-    disagreements = _array(validation.disagreements, "validation.disagreements")
-    nearest = _array(validation.nearest_similarities, "validation.nearest_similarities")
-    mean_sim = _array(validation.mean_similarities, "validation.mean_similarities")
+    w = _weights(validation.weights, "validation.weights")
+    half_widths = _nonnegative(validation.half_widths, "validation.half_widths")
+    disagreements = _nonnegative(validation.disagreements, "validation.disagreements")
+    nearest = _unit_interval(validation.nearest_similarities, "validation.nearest_similarities")
+    mean_sim = _unit_interval(validation.mean_similarities, "validation.mean_similarities")
     labels = _array(validation.labels, "validation.labels")
     n = len(val_scores)
     if not all(len(a) == n for a in (w, half_widths, disagreements, nearest, mean_sim, labels)):
         raise ValueError("all validation arrays must have the same length")
-    if np.any(w < 0.0) or w.sum() <= 0.0:
-        raise ValueError("validation weights must be finite, non-negative and not all zero")
 
     probs: np.ndarray | None = None
     errors: np.ndarray | None = None
     if task == "classification":
         if validation.probabilities is None:
             raise ValueError("classification calibration needs validation probabilities")
-        probs = _array(validation.probabilities, "validation.probabilities")
+        probs = validate_probabilities(np.asarray(validation.probabilities))
         if len(probs) != n:
             raise ValueError("validation probabilities differ in length")
+        labels = validate_labels(labels)
+        if np.any(val_scores < 0.0) or np.any(val_scores > 1.0):
+            raise ValueError("classification nonconformity scores must lie in [0, 1]")
+        if np.any(cal_scores < 0.0) or np.any(cal_scores > 1.0):
+            raise ValueError("classification calibration scores must lie in [0, 1]")
     else:
         if validation.errors is None:
             raise ValueError("regression calibration needs validation errors")
-        errors = _array(validation.errors, "validation.errors")
+        errors = _nonnegative(validation.errors, "validation.errors")
         if len(errors) != n:
             raise ValueError("validation errors differ in length")
 
@@ -181,7 +249,16 @@ def calibrate_thresholds(
     if np.any(candidates <= 0.0) or np.any(candidates >= 1.0):
         raise ValueError("alpha candidates must lie in (0, 1)")
 
+    # Point-prediction error of every accepted compound; task-specific, alpha-independent.
+    if task == "classification":
+        assert probs is not None
+        err = np.abs((probs >= 0.5).astype(float) - labels)
+    else:
+        assert errors is not None
+        err = np.abs(errors)
+
     n_gates = 4  # predictor, nearest similarity, training density, disagreement
+    weight_total = float(w.sum())
     for alpha in sorted(candidates):
         a = float(alpha)
         gate_alpha = a / n_gates
@@ -192,40 +269,71 @@ def calibrate_thresholds(
         s_out = weighted_quantile(nearest, w, gate_alpha, finite_sample_correction=True)
         s_dist = weighted_quantile(mean_sim, w, gate_alpha, finite_sample_correction=True)
 
-        predictor_ok = val_scores <= q if task == "classification" else half_widths <= w_star
-        accepted = (
-            predictor_ok
-            & (nearest >= s_out)
-            & (mean_sim >= s_dist)
-            & (disagreements <= d_star)
+        domain_thresholds = DomainThresholds(
+            s_in=float(s_star),
+            s_out=float(s_out),
+            s_distribution=float(s_dist),
         )
-        weight_total = float(w.sum())
-        coverage = float(np.sum(w[accepted]) / weight_total)
+        domain_status = np.where(
+            (nearest < domain_thresholds.s_out)
+            | (mean_sim < domain_thresholds.s_distribution),
+            "out",
+            np.where(nearest >= domain_thresholds.s_in, "in", "moderate"),
+        )
         if task == "classification":
-            assert probs is not None
-            risk = _risk_at_coverage(labels, probs, w, coverage)
+            accepted = np.array(
+                [
+                    classification_decision(
+                        score=float(score),
+                        quantile=float(q),
+                        domain_status=str(status),
+                        disagreement=float(disagreement),
+                        d_star=float(d_star),
+                    ).verdict
+                    != "abstain"
+                    for score, status, disagreement in zip(
+                        val_scores, domain_status, disagreements
+                    )
+                ],
+                dtype=bool,
+            )
         else:
-            assert errors is not None
-            accepted_weight = float(w[accepted].sum())
-            risk = float(np.sum(w[accepted] * errors[accepted]) / accepted_weight) if accepted_weight else float("inf")
+            accepted = np.array(
+                [
+                    regression_decision(
+                        half_width=float(width),
+                        w_star=float(w_star),
+                        domain_status=str(status),
+                        disagreement=float(disagreement),
+                        d_star=float(d_star),
+                    ).verdict
+                    != "abstain"
+                    for width, status, disagreement in zip(
+                        half_widths, domain_status, disagreements
+                    )
+                ],
+                dtype=bool,
+            )
+        coverage = float(np.sum(w[accepted]) / weight_total)
+        accepted_weight = float(w[accepted].sum())
+        # Risk of the accepted compounds themselves, never a curve at equal coverage.
+        risk = float(np.sum(w[accepted] * err[accepted]) / accepted_weight) if accepted_weight else float("inf")
 
         if coverage + tol < 1.0 - a or risk > target_risk:
             continue
 
-        cov_contrib = w * accepted / weight_total
-        _, cov_lo, cov_hi = bootstrap_ci(
-            cov_contrib, n_bootstrap=n_bootstrap, seed=seed
+        coverage_low, coverage_high = _weighted_ratio_ci(
+            w * accepted,
+            w,
+            n_bootstrap=n_bootstrap,
+            seed=seed,
         )
-        accepted_weight = float(w[accepted].sum())
-        # Regression risk uses absolute errors supplied by the caller; classification
-        # risk-at-coverage is curve-derived and bootstrapped from its 0/1 errors.
-        if task == "classification":
-            preds = (probs >= 0.5).astype(float)  # type: ignore[union-attr]
-            err = np.abs(preds - labels)
-        else:
-            err = np.abs(errors)  # type: ignore[arg-type]
-        risk_contrib = w * accepted * err / accepted_weight if accepted_weight else np.zeros(n)
-        _, risk_lo, risk_hi = bootstrap_ci(risk_contrib, n_bootstrap=n_bootstrap, seed=seed)
+        risk_low, risk_high = _weighted_ratio_ci(
+            w * accepted * err,
+            w * accepted,
+            n_bootstrap=n_bootstrap,
+            seed=seed + 1,
+        )
 
         return CalibrationThresholds(
             alpha=a,
@@ -236,10 +344,11 @@ def calibrate_thresholds(
             s_distribution=float(s_dist),
             score_quantile=float(q),
             coverage=coverage,
-            coverage_ci=(float(cov_lo), float(cov_hi)),
+            coverage_ci=(coverage_low, coverage_high),
             risk=float(risk),
-            risk_ci=(float(risk_lo), float(risk_hi)),
+            risk_ci=(risk_low, risk_high),
             risk_target=target_risk,
+            coverage_tolerance=tol,
             n_calibration=len(cal_scores),
             n_validation=n,
         )
