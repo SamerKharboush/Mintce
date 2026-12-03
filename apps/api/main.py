@@ -3,9 +3,16 @@ from __future__ import annotations
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, HTTPException, status
+from pydantic import BaseModel, Field, field_validator, model_validator
 
+from benchmark_engine.models.ladder import MODEL_LADDER
+from benchmark_engine.models.status import availability_for
+from discovery_engine.predicates import (
+    AxisVerdict,
+    CompoundEvidence,
+    evaluate_compound_evidence,
+)
 from discovery_engine.state import JobState, JobStateMachine
 
 
@@ -13,44 +20,50 @@ app = FastAPI(title="Molecular Intelligence & Discovery Platform", version="0.1.
 
 
 class Uncertainty(BaseModel):
-    method: str
-    interval: list[float]
-    coverage: float = Field(ge=0.0, le=1.0)
+    method: str = Field(min_length=1)
+    interval: tuple[float, float] = Field(allow_inf_nan=False)
+    coverage: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def validate_interval(self) -> Uncertainty:
+        if self.interval[0] > self.interval[1]:
+            raise ValueError("uncertainty interval lower endpoint exceeds upper endpoint")
+        return self
 
 
 class Abstention(BaseModel):
     verdict: Literal["predict", "caution", "abstain", "invalid"]
-    reasons: list[str]
+    reasons: list[str] = Field()
 
 
 class ApplicabilityDomain(BaseModel):
     status: Literal["in", "moderate", "out"]
-    similarity: float
+    similarity: float = Field(ge=0.0, le=1.0, allow_inf_nan=False)
 
 
 class PredictionRequest(BaseModel):
-    compound_id: str
+    compound_id: str = Field(min_length=1)
     endpoint: Literal["egfr", "solubility", "herg", "clearance"]
     target_variant: str | None = None
     assay_type: str | None = None
-    smiles: str
+    smiles: str = Field(min_length=1)
 
 
 class PredictionResponse(BaseModel):
-    compound_id: str
-    endpoint: str
-    prediction: float
+    compound_id: str = Field(min_length=1)
+    endpoint: Literal["egfr", "solubility", "herg", "clearance"]
+    prediction: float = Field(allow_inf_nan=False)
     uncertainty: Uncertainty
     abstention: Abstention
     applicability_domain: ApplicabilityDomain
-    model_version: str
-    dataset_version: str
+    model_version: str = Field(min_length=1)
+    dataset_version: str = Field(min_length=1)
 
 
 class ScreeningRequest(BaseModel):
-    library_id: str
-    target_variant: str = "wild-type"
-    assay_type: str = "biochemical_ic50"
+    library_id: str = Field(min_length=1)
+    target_variant: Literal["wild-type"] = "wild-type"
+    assay_type: Literal["biochemical_ic50"] = "biochemical_ic50"
 
 
 class ScreeningJob(BaseModel):
@@ -60,9 +73,16 @@ class ScreeningJob(BaseModel):
 
 
 class DockingJobRequest(BaseModel):
-    compound_ids: list[str]
+    compound_ids: list[str] = Field(min_length=1)
     pdb_id: str
     target_variant: str = "wild-type"
+
+    @field_validator("compound_ids")
+    @classmethod
+    def validate_compound_ids(cls, values: list[str]) -> list[str]:
+        if any(not compound_id.strip() for compound_id in values):
+            raise ValueError("compound_ids must not contain blank ids")
+        return values
 
     def validate_v1(self) -> None:
         if self.pdb_id.upper() != "1M17":
@@ -71,13 +91,49 @@ class DockingJobRequest(BaseModel):
             raise ValueError("v1 does not accept target variants other than wild-type")
 
 
+class DockingJobResponse(BaseModel):
+    job_id: str
+    state: str
+    docking_score: float | None
+
+
+class DecisionRequest(BaseModel):
+    compound_id: str = Field(min_length=1)
+    target_variant: Literal["wild-type"] | None
+    assay_type: Literal["biochemical_ic50"] | None
+    admet: AxisVerdict
+    target: AxisVerdict
+    structure: AxisVerdict
+    docking_score: float | None = Field(default=None, allow_inf_nan=False)
+    cofolding_score: float | None = Field(default=None, allow_inf_nan=False)
+    experimental_evidence: bool = False
+    safe: bool = False
+    promising: bool = False
+
+
+class DecisionResponse(BaseModel):
+    compound_id: str
+    target_variant: str
+    assay_type: str
+    admet: AxisVerdict
+    target: AxisVerdict
+    structure: AxisVerdict
+    overall_verdict: Literal["fail", "abstain", "review", "caution", "pass"]
+    docking_score: float | None
+    cofolding_score: float | None
+    experimental_evidence: bool
+    safe: bool
+    promising: bool
+
+
 _jobs: dict[str, JobStateMachine] = {}
 _libraries: dict[str, dict[str, object]] = {}
+_screenings: dict[str, dict[str, str]] = {}
 _benchmarks: dict[str, dict[str, object]] = {}
 
 
 class LibraryUpload(BaseModel):
-    name: str
+    name: str = Field(min_length=1)
     compound_count: int = Field(ge=1, le=10_000)
 
 
@@ -88,9 +144,9 @@ class LibraryInfo(BaseModel):
 
 
 class BenchmarkRequest(BaseModel):
-    dataset_key: str
-    endpoint: str
-    splits: list[str]
+    dataset_key: str = Field(min_length=1)
+    endpoint: str = Field(min_length=1)
+    splits: list[str] = Field(min_length=1)
 
 
 @app.post("/api/v1/libraries", response_model=LibraryInfo)
@@ -121,9 +177,17 @@ def health_ready() -> dict[str, str]:
 
 @app.post("/api/v1/screenings", response_model=ScreeningJob)
 def create_screening(request: ScreeningRequest) -> ScreeningJob:
+    if request.library_id not in _libraries:
+        raise HTTPException(status_code=404, detail="library not found")
     screening_id = str(uuid4())
     job_id = str(uuid4())
     _jobs[job_id] = JobStateMachine()
+    _screenings[screening_id] = {
+        "job_id": job_id,
+        "library_id": request.library_id,
+        "target_variant": request.target_variant,
+        "assay_type": request.assay_type,
+    }
     return ScreeningJob(screening_id=screening_id, job_id=job_id, state=JobState.QUEUED.value)
 
 
@@ -135,15 +199,92 @@ def get_job(job_id: str) -> dict[str, str]:
     return {"job_id": job_id, "state": machine.state.value}
 
 
+def _get_screening(screening_id: str) -> dict[str, str]:
+    screening = _screenings.get(screening_id)
+    if screening is None:
+        raise HTTPException(status_code=404, detail="screening not found")
+    return screening
+
+
+def _require_completed_screening(screening_id: str) -> dict[str, str]:
+    screening = _get_screening(screening_id)
+    machine = _jobs[screening["job_id"]]
+    if machine.state not in {JobState.COMPLETED, JobState.COMPLETED_WITH_WARNINGS}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"screening results are unavailable while job is {machine.state.value}",
+        )
+    return screening
+
+
+@app.get("/api/v1/screenings/{screening_id}/results")
+def get_screening_results(screening_id: str) -> dict[str, object]:
+    _require_completed_screening(screening_id)
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail="screening result persistence is not installed",
+    )
+
+
+@app.get("/api/v1/screenings/{screening_id}/review-queue")
+def get_screening_review_queue(screening_id: str) -> dict[str, object]:
+    _require_completed_screening(screening_id)
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail="review queue persistence is not installed",
+    )
+
+
+@app.get("/api/v1/compounds/{compound_id}")
+def get_compound(compound_id: str) -> dict[str, object]:
+    if not compound_id.strip():
+        raise HTTPException(status_code=422, detail="compound_id must not be blank")
+    raise HTTPException(status_code=404, detail="compound identity not found")
+
+
+@app.get("/api/v1/compounds/{compound_id}/dossier")
+def get_compound_dossier(compound_id: str) -> dict[str, object]:
+    if not compound_id.strip():
+        raise HTTPException(status_code=422, detail="compound_id must not be blank")
+    raise HTTPException(status_code=404, detail="compound dossier not found")
+
+
 @app.post("/api/v1/predictions/admet", response_model=PredictionResponse)
 def predict_admet(request: PredictionRequest) -> PredictionResponse:
     if request.endpoint == "egfr":
         raise HTTPException(status_code=422, detail="use /api/v1/predictions/egfr")
     if request.target_variant or request.assay_type:
-        raise HTTPException(status_code=422, detail="ADMET predictions must not use target label keys")
+        raise HTTPException(
+            status_code=422, detail="ADMET predictions must not use target label keys"
+        )
     raise HTTPException(
         status_code=501,
         detail="model inference is not installed; uncertainty and abstention remain required",
+    )
+
+
+@app.post("/api/v1/decisions", response_model=DecisionResponse)
+def decide_compound(request: DecisionRequest) -> DecisionResponse:
+    try:
+        evidence = CompoundEvidence(**request.model_dump())
+        verdict = evaluate_compound_evidence(evidence)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if evidence.target_variant is None or evidence.assay_type is None:
+        raise HTTPException(status_code=422, detail="target_variant and assay_type are required")
+    return DecisionResponse(
+        compound_id=evidence.compound_id,
+        target_variant=evidence.target_variant,
+        assay_type=evidence.assay_type,
+        admet=evidence.admet,
+        target=evidence.target,
+        structure=evidence.structure,
+        overall_verdict=verdict,
+        docking_score=evidence.docking_score,
+        cofolding_score=evidence.cofolding_score,
+        experimental_evidence=evidence.experimental_evidence,
+        safe=evidence.safe,
+        promising=evidence.promising,
     )
 
 
@@ -159,7 +300,7 @@ def predict_egfr(request: PredictionRequest) -> PredictionResponse:
     )
 
 
-@app.post("/api/v1/docking/jobs")
+@app.post("/api/v1/docking/jobs", response_model=DockingJobResponse)
 def create_docking_job(request: DockingJobRequest) -> dict[str, object]:
     try:
         request.validate_v1()
@@ -170,10 +311,30 @@ def create_docking_job(request: DockingJobRequest) -> dict[str, object]:
     return {"job_id": str(uuid4()), "state": JobState.QUEUED.value, "docking_score": None}
 
 
+@app.get("/api/v1/models")
+def list_models() -> dict[str, list[dict[str, object]]]:
+    return {
+        "models": [
+            availability_for(model, endpoint="egfr", split="scaffold").to_dict()
+            for model in MODEL_LADDER
+        ]
+    }
+
+
+@app.get("/api/v1/model-cards/{model_id}")
+def get_model_card(model_id: str) -> dict[str, object]:
+    if model_id not in MODEL_LADDER:
+        raise HTTPException(status_code=404, detail="model not found")
+    raise HTTPException(status_code=404, detail="no model card artifact is registered")
+
+
 @app.post("/api/v1/benchmarks")
 def create_benchmark(request: BenchmarkRequest) -> dict[str, object]:
     benchmark_id = str(uuid4())
-    _benchmarks[benchmark_id] = request.model_dump()
+    _benchmarks[benchmark_id] = {
+        **request.model_dump(),
+        "state": JobState.QUEUED.value,
+    }
     return {"benchmark_id": benchmark_id, "state": JobState.QUEUED.value}
 
 
@@ -182,4 +343,20 @@ def get_benchmark(benchmark_id: str) -> dict[str, object]:
     benchmark = _benchmarks.get(benchmark_id)
     if benchmark is None:
         raise HTTPException(status_code=404, detail="benchmark not found")
-    return {"benchmark_id": benchmark_id, "state": "QUEUED", **benchmark}
+    return {"benchmark_id": benchmark_id, **benchmark}
+
+
+@app.get("/api/v1/benchmarks/{benchmark_id}/leaderboard")
+def get_benchmark_leaderboard(benchmark_id: str) -> dict[str, object]:
+    benchmark = _benchmarks.get(benchmark_id)
+    if benchmark is None:
+        raise HTTPException(status_code=404, detail="benchmark not found")
+    if benchmark["state"] != JobState.COMPLETED.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"benchmark leaderboard is unavailable while job is {benchmark['state']}",
+        )
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail="benchmark leaderboard persistence is not installed",
+    )

@@ -8,10 +8,13 @@ from discovery_engine import (
     JobStateMachine,
     ParetoRanker,
     ProteinStructure,
+    evaluate_compound_evidence,
     meet,
+    no_safety_claim,
     probe_structure_readiness,
     run_cascade,
     summarize_cascade_telemetry,
+    validate_label_key,
 )
 from discovery_engine.pose import PoseValidation
 from discovery_engine.structure import StructureRecord
@@ -22,23 +25,48 @@ def test_safety_lattice_never_masks_fail_or_abstention():
     assert meet("abstain", "pass", "pass") == "abstain"
     assert meet("caution", "pass", "pass") == "caution"
     assert meet("pass", "pass", "pass") == "pass"
+    with pytest.raises(ValueError, match="axis verdicts"):
+        meet("invalid", "pass", "pass")
 
 
 def test_label_key_and_no_safety_claim():
     compound = CompoundEvidence("cmp_1", None, "biochemical_ic50", "pass", "pass", "pass")
-    assert compound.target_variant is None
-    compound = CompoundEvidence(
-        "cmp_1",
+    assert not validate_label_key(compound)
+    with pytest.raises(ValueError, match="target_variant and assay_type"):
+        evaluate_compound_evidence(compound)
+    compound = CompoundEvidence("cmp_1", "wild-type", "biochemical_ic50", "fail", "pass", "pass")
+    assert validate_label_key(compound)
+    assert evaluate_compound_evidence(compound) == "fail"
+    ambiguous_key = CompoundEvidence("cmp_5", "WT", "IC50", "pass", "pass", "pass")
+    assert not validate_label_key(ambiguous_key)
+    with pytest.raises(ValueError, match="target_variant and assay_type"):
+        evaluate_compound_evidence(ambiguous_key)
+    abstaining = CompoundEvidence(
+        "cmp_2", "wild-type", "biochemical_ic50", "abstain", "pass", "pass"
+    )
+    assert evaluate_compound_evidence(abstaining) == "abstain"
+    with pytest.raises(ValueError, match="experimental_evidence"):
+        CompoundEvidence(
+            "cmp_3",
+            "wild-type",
+            "biochemical_ic50",
+            "pass",
+            "pass",
+            "pass",
+            docking_score=-8.0,
+            safe=True,
+        )
+    experimentally_supported = CompoundEvidence(
+        "cmp_4",
         "wild-type",
         "biochemical_ic50",
         "pass",
         "pass",
         "pass",
-        safe=True,
+        experimental_evidence=True,
+        promising=True,
     )
-    with pytest.raises(ValueError, match="experimental_evidence"):
-        if compound.safe and not compound.experimental_evidence:
-            raise ValueError("safe/promising requires experimental_evidence=true")
+    assert no_safety_claim(experimentally_supported)
 
 
 def test_pdb_and_mutation_validation():

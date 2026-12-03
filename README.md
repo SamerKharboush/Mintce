@@ -98,6 +98,12 @@ Behaviour:
   incomplete estimates. Execution summaries require measured GPU-hours and wall time for
   every completed tier, explicit reasons for unavailable/skipped tiers, and actual upstream
   retained counts. No GPU worker or tier execution is claimed in this checkout.
+- **Phase 8 discovery/API gate.** P1-P5 are applied by the compound-evidence decision
+  function and exercised through the decisions API. Prediction schemas require uncertainty
+  and abstention; the docking API exposes only `docking_score`. Model availability is
+  probed rather than invented. Screening results, review queues, dossiers, model cards, and
+  benchmark leaderboards remain explicitly unavailable until persistence and execution
+  workers are installed; queued jobs do not return success-shaped empty outputs.
 - **Synthetic-fixture caveat.** Running this over `datasets/fixtures/egfr_synthetic.csv`
   demonstrates the protocol. Every card is marked `demonstration_only: true` and no model
   score is ever a safety or promising claim (AGENTS rules 1–4): the folds are tiny, and a
