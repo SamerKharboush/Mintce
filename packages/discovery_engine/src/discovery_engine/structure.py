@@ -5,11 +5,17 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import math
+import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
+REPOSITORY_ROOT = Path(
+    os.environ.get(
+        "AI_DISCOVERY_REPO_ROOT",
+        str(Path(__file__).resolve().parents[4]),
+    )
+)
 
 
 @dataclass(frozen=True)
@@ -219,11 +225,7 @@ def probe_structure_readiness(
         "prepared_receptor": next(asset for asset in assets if asset.asset == "prepared_receptor"),
     }
     vina = next(tool for tool in tools if tool.tool == "vina")
-    missing = [
-        item.reason
-        for item in redocking_requirements.values()
-        if not item.available
-    ]
+    missing = [item.reason for item in redocking_requirements.values() if not item.available]
     if not vina.available:
         missing.append(vina.reason)
     return StructureReadiness(

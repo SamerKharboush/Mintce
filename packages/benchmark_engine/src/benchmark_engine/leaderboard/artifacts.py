@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
+
 #: The artifact file names, in ticket 10 order.
 ARTIFACT_FILENAMES: tuple[str, ...] = (
     "dataset_card",
@@ -88,6 +90,22 @@ def _write_json(path: Path, obj: Any) -> None:
     )
 
 
+def _dataframe(rows: Any | None) -> pd.DataFrame:
+    if rows is None:
+        return pd.DataFrame([{"status": UNAVAILABLE}])
+    if isinstance(rows, (str, Path)):
+        source = Path(rows)
+        if source.suffix.lower() == ".csv":
+            return pd.read_csv(source)
+        if source.suffix.lower() == ".parquet":
+            return pd.read_parquet(source)
+    if isinstance(rows, pd.DataFrame):
+        return rows.copy()
+    if isinstance(rows, list):
+        return pd.DataFrame(rows)
+    raise TypeError("tabular artifact input must be a DataFrame, row list, path, or None")
+
+
 def build_artifact_set(out_dir: str | Path, inputs: ArtifactInputs) -> list[str]:
     """Write every artifact file into ``out_dir`` and return the names written.
 
@@ -107,7 +125,11 @@ def build_artifact_set(out_dir: str | Path, inputs: ArtifactInputs) -> list[str]
     )
     _write_json(out / "split_manifest.json", inputs.split_manifest or {"status": UNAVAILABLE})
     _write_json(out / "metrics.json", inputs.metrics or {"status": UNAVAILABLE})
-    _write_json(out / "predictions.parquet", _rows_or_unavailable(inputs.predictions))
+    _dataframe(inputs.predictions).to_parquet(
+        out / "predictions.parquet",
+        index=False,
+        engine="pyarrow",
+    )
     _write_json(
         out / "confidence_intervals.json",
         inputs.confidence_intervals or {"status": UNAVAILABLE},
@@ -115,7 +137,10 @@ def build_artifact_set(out_dir: str | Path, inputs: ArtifactInputs) -> list[str]
     _write_json(
         out / "calibration_report.json", inputs.calibration_report or {"status": UNAVAILABLE}
     )
-    _write_json(out / "risk_coverage.csv", _rows_or_unavailable(inputs.risk_coverage))
+    _dataframe(inputs.risk_coverage).to_csv(
+        out / "risk_coverage.csv",
+        index=False,
+    )
     _write_json(out / "leakage_audit.json", inputs.leakage_audit or {"status": UNAVAILABLE})
     _write_json(out / "environment.lock", environment_lock())
     (out / "report.md").write_text(

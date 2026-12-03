@@ -18,11 +18,10 @@ docker compose logs -f api web
 - Web: <http://localhost:3000>.
 - Stop: `docker compose down`.
 
-`docker compose up` starts exactly `api` and `web`. `postgres` and `redis` are commented out
-in `docker-compose.yml`: no code reads `DATABASE_URL` or `REDIS_URL`, so starting them would
-promise persistence and a broker that do not exist. Adding them is a separate persistence
-work item. Both containers use `restart: unless-stopped`. The web container waits for
-`api` to be healthy.
+`docker compose up` starts exactly `api` and `web`. The API uses a persistent SQLite volume
+at `/data/platform.db`; `postgres` and `redis` are absent because this checkout has no external
+broker implementation. Both containers use `restart: unless-stopped`. The web container waits
+for `api` to be healthy.
 
 To build the images without Compose (CI does this on every push/PR):
 
@@ -40,20 +39,22 @@ docker build -f apps/web/Dockerfile -t ai-discovery-web:ci .
 | `PORT` | Next standalone server | Listen port, set to `3000` in the image. |
 | `HOSTNAME` | Next standalone server | Bind address, set to `0.0.0.0` in the image. |
 | `NEXT_TELEMETRY_DISABLED` | Next build/runtime | Set to `1` in the image. |
+| `DATABASE_URL` | API persistence | SQLAlchemy URL; Compose sets `sqlite:////data/platform.db`. |
+| `AI_DISCOVERY_REPO_ROOT` | API data-root probes | Set to `/app` in the API image. |
+| `REDIS_URL` | None | Deliberately not consumed; no broker worker exists. |
 
 The API reads no environment variables. Image-local `PYTHONDONTWRITEBYTECODE=1` and
 `PYTHONUNBUFFERED=1` are Python runtime settings, not configuration inputs.
 
-`DATABASE_URL` and `REDIS_URL` are deliberately not set or consumed. Anyone adding them must
-also add the code that uses them and update this table.
+`REDIS_URL` is intentionally inert. `DATABASE_URL` accepts a SQLAlchemy URL; PostgreSQL URLs
+require the `psycopg2-binary` dependency declared by `discovery-engine`.
 
 ## Healthchecks
 
 - `/health/live` (API): process-level liveness only.
-- `/health/ready` (API): HTTP 200 with `status: "ready"`, `scope: "in-process only"`, live
-  counts of in-process libraries/jobs/screenings/benchmarks, and explicit
-  `persistence/workers/inference: "not installed"`. It reports the in-process API as ready;
-  it never claims an absent capability is ready.
+- `/health/ready` (API): HTTP 200 with the SQLAlchemy persistence backend, single-process
+  runner scope, live entity counts, and explicit synthetic-fixture inference scope. It does
+  not claim external workers or production science are installed.
 - `GET /health` (web): HTTP 200 from the Next process, `scope: "web-process-only"`. It does
   not check the API. The dashboard's API status card checks `/api/v1/models` per request and
   shows unavailable when the API is down.
@@ -93,8 +94,9 @@ Deliberately absent in this checkout:
   binding affinity.
 - **No GPU worker.** No Celery worker, GPU runtime or tier execution is deployed. Cascade
   costs are estimates, not measured GPU-hours.
-- **No persistence.** No PostgreSQL, Redis, object store or job/result/dossier storage is
-  wired. State lives in process and is lost on restart. `DATABASE_URL`/`REDIS_URL` are inert.
+- **No external broker or worker.** Screening jobs run in daemon threads in the API process.
+  SQLite/PostgreSQL-backed entities and jobs survive restart, but Redis/Celery/GPU workers
+  are not installed.
 - **No real dataset or 10,000-compound campaign.** `datasets/fixtures/egfr_synthetic.csv` is
   synthetic; cards are marked `demonstration_only`. No favourable score is a safety or
   promising claim (AGENTS rules 1-4).

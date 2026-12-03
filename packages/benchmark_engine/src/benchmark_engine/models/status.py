@@ -19,13 +19,20 @@ Probes are real:
 from __future__ import annotations
 
 import importlib.util
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from benchmark_engine.models.ladder import PretrainedWeightRegistry
 
-#: Repository root, from src/benchmark_engine/ -> repo. The same anchor catalog.py uses.
-REPO_ROOT = Path(__file__).resolve().parents[5]
+#: Explicit root for installed/container deployments; source checkout falls back to
+#: the repository anchor. This avoids treating package ancestry as a data root.
+REPO_ROOT = Path(
+    os.environ.get(
+        "AI_DISCOVERY_REPO_ROOT",
+        str(Path(__file__).resolve().parents[5]),
+    )
+)
 
 #: Model version recorded for the rungs that cannot run in this environment. It names the
 #: frozen spec row, so a leaderboard/card reader can tell *which* rung is absent.
@@ -123,9 +130,6 @@ def chemeleon_weight_registration() -> dict[str, object]:
     return record
 
 
-
-
-
 @dataclass(frozen=True)
 class RequiredComponent:
     """One thing a rung needs and does not have."""
@@ -202,11 +206,17 @@ _REQUIRED: dict[str, tuple[tuple[str, str, str], ...]] = {
     # model: ((kind, module-or-path, detail), ...)
     "gbdt-maplight-gin": (
         ("module", "maplight", "MapLight fingerprint package is not installed in this environment"),
-        ("artifact", "artifacts/models/maplight_fp/maplight.pkl",
-         "MapLight fingerprint artifact is not downloaded and not present in the repository"),
+        (
+            "artifact",
+            "artifacts/models/maplight_fp/maplight.pkl",
+            "MapLight fingerprint artifact is not downloaded and not present in the repository",
+        ),
         ("module", "gin_embeddings", "GIN embedding package is not installed in this environment"),
-        ("artifact", "artifacts/models/gin_embeddings/gin_pretrained.pt",
-         "pretrained GIN weight artifact is not downloaded and not present in the repository"),
+        (
+            "artifact",
+            "artifacts/models/gin_embeddings/gin_pretrained.pt",
+            "pretrained GIN weight artifact is not downloaded and not present in the repository",
+        ),
     ),
     "chemprop-v2-random": (
         ("module", "torch", "PyTorch runtime is not installed in this environment"),
@@ -215,11 +225,19 @@ _REQUIRED: dict[str, tuple[tuple[str, str, str], ...]] = {
     "chemprop-v2-chemeleon": (
         ("module", "torch", "PyTorch runtime is not installed in this environment"),
         ("module", "chemprop", "Chemprop is not installed in this environment"),
-        ("artifact", "artifacts/models/chemeleon/chemeleon.pt",
-         "CheMeleon pretrained-weight artifact is not present in the repository"),
-        ("registry", "chemprop-v2-chemeleon",
-         ("CheMeleon pretrained-weight registration is not verified: no artifact and a "
-          "verified SHA-256 content hash are required before this rung can run (spec §8 A1)")),
+        (
+            "artifact",
+            "artifacts/models/chemeleon/chemeleon.pt",
+            "CheMeleon pretrained-weight artifact is not present in the repository",
+        ),
+        (
+            "registry",
+            "chemprop-v2-chemeleon",
+            (
+                "CheMeleon pretrained-weight registration is not verified: no artifact and a "
+                "verified SHA-256 content hash are required before this rung can run (spec §8 A1)"
+            ),
+        ),
     ),
 }
 
@@ -265,9 +283,7 @@ def availability_for(
             registration = chemeleon_weight_registration()
             present = registration["status"] == "verified" and registration["registry"] is not None
         if not present:
-            missing.append(
-                RequiredComponent(kind=kind, module=module_or_path, detail=detail)
-            )
+            missing.append(RequiredComponent(kind=kind, module=module_or_path, detail=detail))
     if missing:
         # A missing artifact outranks a missing runtime in the recorded kind: the weight
         # file is what the spec names first, and a runtime alone does not make the rung

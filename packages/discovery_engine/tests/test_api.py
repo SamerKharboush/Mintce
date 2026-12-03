@@ -2,9 +2,16 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+import apps.api.main as main_module
 from apps.api.main import DossierResponse, TraceabilityTuple, app
+from apps.api.storage import InMemoryRepository
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def reset_api_store(monkeypatch):
+    monkeypatch.setattr(main_module, "_store", InMemoryRepository())
 
 
 def test_health_library_screening_and_explicit_unavailable_results():
@@ -65,8 +72,11 @@ def test_prediction_api_requires_uncertainty_and_abstention_and_does_not_fake_sc
             "smiles": "CCO",
         },
     )
-    assert response.status_code == 501
-    assert "inference is not installed" in response.json()["detail"]
+    assert response.status_code == 200
+    body = response.json()
+    assert body["training_provenance"].startswith("trained on synthetic fixture")
+    assert body["prediction"] is None or isinstance(body["prediction"], float)
+    assert set(body["abstention"]) >= {"verdict", "reasons"}
 
     schema = client.get("/openapi.json").json()["components"]["schemas"]["PredictionResponse"]
     assert {"uncertainty", "abstention"}.issubset(set(schema["required"]))
@@ -206,6 +216,7 @@ def test_dossiers_require_complete_traceability_and_public_uncertainty_fields():
             cofolding_score=None,
             uncertainty={"method": "test", "interval": [0.0, 1.0], "coverage": 0.9},
             abstention={"verdict": "predict", "reasons": []},
+            training_provenance="test-only synthetic provenance",
             experimental_evidence=False,
             safe=True,
             promising=False,

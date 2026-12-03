@@ -11,4 +11,5 @@
 **/tests/
 artifacts/repro/run/
 artifacts/repro/committed/
-datasets/
+datasets/raw/
+datasets/curated/

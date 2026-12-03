@@ -91,8 +91,8 @@ export default async function Page() {
         </article>
         <article className="status-card">
           <div className="card-kicker"><StatusMark ready={false} /> INFERENCE</div>
-          <strong>Unavailable</strong>
-          <p>Prediction endpoints abstain with HTTP 501 until an installed model runtime is registered.</p>
+          <strong>Fixture-trained wiring</strong>
+          <p>Synthetic EGFR ladder inference is demonstrative only; frontier models and validated weights remain unavailable.</p>
         </article>
         <article className="status-card">
           <div className="card-kicker"><StatusMark ready={false} /> STRUCTURE PIPELINE</div>
@@ -100,9 +100,9 @@ export default async function Page() {
           <p>1M17 assets, docking tools and GPU workers have not passed local readiness checks.</p>
         </article>
         <article className="status-card">
-          <div className="card-kicker"><StatusMark ready={false} /> RESULTS STORAGE</div>
-          <strong>Unavailable</strong>
-          <p>Campaign results, dossiers and review queues require persistence services not yet wired.</p>
+          <div className="card-kicker"><StatusMark ready={inventory.status.ok} /> RESULTS STORAGE</div>
+          <strong>SQLite persisted</strong>
+          <p>Libraries, jobs, dossiers and review queues are stored through the API; external broker workers remain absent.</p>
         </article>
       </section>
 

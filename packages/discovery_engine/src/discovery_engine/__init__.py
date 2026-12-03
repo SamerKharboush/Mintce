@@ -19,7 +19,7 @@ from discovery_engine.predicates import (
     validate_label_key,
 )
 from discovery_engine.ranking import ParetoRanker
-from discovery_engine.state import JobState, JobStateMachine, ScreenState
+from discovery_engine.state import JobState, JobStateMachine
 from discovery_engine.structure import (
     AssetStatus,
     StructureReadiness,
@@ -43,7 +43,6 @@ __all__ = [
     "ParetoRanker",
     "PoseValidation",
     "ProteinStructure",
-    "ScreenState",
     "StructureReadiness",
     "StructureRecord",
     "ToolStatus",

@@ -1,13 +1,15 @@
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    AI_DISCOVERY_REPO_ROOT=/app
 
 WORKDIR /app
 RUN useradd --create-home --uid 10001 appuser
+RUN mkdir -p /data && chown appuser:appuser /data
 
 # Non-editable installs from declared package metadata plus the pins in environment.lock.
-# Test and dataset material is excluded by .dockerignore, never copied into the image.
+# Tests are excluded by .dockerignore; the synthetic fixture is copied explicitly below.
 COPY packages /app/packages
 RUN python -m pip install --no-cache-dir \
       ./packages/chemops \
@@ -20,6 +22,9 @@ RUN python -m pip install --no-cache-dir \
     && rm -rf /app/packages
 
 COPY --chown=appuser:appuser apps /app/apps
+COPY --chown=appuser:appuser datasets/fixtures /app/datasets/fixtures
+COPY --chown=appuser:appuser configs/datasets /app/configs/datasets
+COPY --chown=appuser:appuser params.yaml /app/params.yaml
 USER appuser
 
 EXPOSE 8000

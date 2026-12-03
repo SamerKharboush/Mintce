@@ -20,10 +20,6 @@ class JobState(str, Enum):
     CANCELLED = "CANCELLED"
 
 
-class ScreenState(str, Enum):
-    pass
-
-
 class JobStateMachine:
     _allowed: ClassVar[dict[JobState, set[JobState]]] = {
         JobState.QUEUED: {JobState.VALIDATING, JobState.CANCELLED},
