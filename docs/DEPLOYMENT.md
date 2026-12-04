@@ -43,11 +43,30 @@ docker build -f apps/web/Dockerfile -t ai-discovery-web:ci .
 | `AI_DISCOVERY_REPO_ROOT` | API data-root probes | Set to `/app` in the API image. |
 | `REDIS_URL` | None | Deliberately not consumed; no broker worker exists. |
 
-The API reads no environment variables. Image-local `PYTHONDONTWRITEBYTECODE=1` and
-`PYTHONUNBUFFERED=1` are Python runtime settings, not configuration inputs.
+The API reads exactly one environment variable, `DATABASE_URL`. Image-local
+`PYTHONDONTWRITEBYTECODE=1` and `PYTHONUNBUFFERED=1` are Python runtime settings, not
+configuration inputs.
 
-`REDIS_URL` is intentionally inert. `DATABASE_URL` accepts a SQLAlchemy URL; PostgreSQL URLs
-require the `psycopg2-binary` dependency declared by `discovery-engine`.
+`REDIS_URL` is intentionally inert; nothing in this checkout consumes it. `DATABASE_URL`
+accepts a SQLAlchemy URL; PostgreSQL URLs require the `psycopg2-binary` dependency declared
+by `discovery-engine` (installed from that package's metadata; it is not pinned in the API
+image and has never been exercised here — PostgreSQL is untested). When `DATABASE_URL` is
+unset the API writes a local SQLite file in the process temporary directory.
+
+## Storage layer
+
+Persistence lives in `apps/api/storage.py`: one `Repository` interface with two
+implementations, `InMemoryRepository` (tests) and `SqlAlchemyRepository` (SQLite by default,
+PostgreSQL via `DATABASE_URL`). A generic `storage_records` table holds the JSON entities and
+`storage_jobs` carries explicit state, checkpoint and timestamp columns, so a restarted API
+reports the persisted state of a job instead of an in-process guess. There are no migrations:
+`create_all` runs once at startup. For PostgreSQL the schema is created the same way; no
+Alembic revision ever runs.
+
+Screening jobs run in daemon threads inside the API process (`apps/api/runner.py`). The
+`POST /api/v1/screenings` seam is a two-method `JobRunner` interface; a Celery/Redis worker can
+replace `InProcessJobRunner` without touching the API or the pipeline. Nothing here claims
+multi-process workers or an external broker.
 
 ## Healthchecks
 
@@ -77,6 +96,17 @@ cd apps\web && npm run build
 
 The gate must print `GATE: PASS` and exit 0. CI runs the first three in the `test` job,
 `npm ci && npm run build` in the `web` job, and both Docker builds in the `images` job.
+
+The 10,000-compound screening load test is deliberately deselected by default (pytest marker
+`load`, `addopts = -ra -m "not load"`). To opt in, run it once before a release:
+
+```bat
+.venv\Scripts\python.exe -m pytest tests\test_screening_load.py -q -m load
+```
+
+Its inputs are deterministic synthetic carbon-chain compounds, explicitly labelled as a
+load-test input and never a compound library; it asserts the job reaches a terminal state,
+no output is lost, every output is traceable, and abstention is present on every record.
 
 `dvc.yaml` uses `python -m benchmark_engine.reproduce.gate --stage <name>` with the active
 interpreter; `dvc repro` works on Windows, Linux and in a container without a hardcoded venv

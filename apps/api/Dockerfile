@@ -19,6 +19,7 @@ RUN python -m pip install --no-cache-dir \
       fastapi==0.165.0 \
       pydantic==2.14.4 \
       uvicorn==0.54.0 \
+      sqlalchemy==2.1.9 \
     && rm -rf /app/packages
 
 COPY --chown=appuser:appuser apps /app/apps

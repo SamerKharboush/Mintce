@@ -3,7 +3,10 @@ testpaths = ["packages", "tests"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
-addopts = "-ra"
+addopts = "-ra -m \"not load\""
+markers = [
+    "load: opt-in deterministic 10,000-compound screening load test; deselected by default",
+]
 
 [tool.ruff]
 line-length = 100

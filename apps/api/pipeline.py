@@ -392,6 +392,11 @@ def _absent_uncertainty(reason: str) -> dict[str, Any]:
 def _prediction_values(
     context: ReliabilityContext, mols: list[Chem.Mol]
 ) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+    if not mols:
+        # No compounds: no fingerprint and no model call, never an empty prediction.
+        return np.empty((0, 0), dtype=np.uint8), {
+            rung: np.empty(0) for rung in context.available_rungs
+        }
     _, query_block, _ = _fit_preprocessing(list(context.train_mols), mols, DESCRIPTOR_SCOPE_CURATED)
     values: dict[str, np.ndarray] = {}
     for rung in context.available_rungs:
@@ -711,7 +716,10 @@ def run_screening(
             "SUBMISSION",
             "library has no submitted structures; no screening stage was run",
         )
-        stages["SUBMISSION"] = {"compounds": 0, "reason": warnings[-1]["reason"]}
+        for stage in STAGE_STATES:
+            machine.transition(stage)
+            _state(job, machine, store)
+            stages[stage.value] = {"compounds": 0, "reason": warnings[-1]["reason"]}
         machine.transition(JobState.COMPLETED_WITH_WARNINGS)
         job["warnings"] = warnings
         job["finished_at"] = _now()

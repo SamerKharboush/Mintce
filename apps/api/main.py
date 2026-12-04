@@ -503,10 +503,17 @@ def get_benchmark_leaderboard(benchmark_id: str) -> dict[str, object]:
             status_code=status.HTTP_409_CONFLICT,
             detail=f"benchmark leaderboard is unavailable while job is {benchmark['state']}",
         )
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="benchmark execution is not wired; no leaderboard rows were produced",
-    )
+    # A completed benchmark with no executed run reports no rows and says so; it never
+    # invites a ranking it cannot measure.
+    return {
+        "benchmark_id": benchmark_id,
+        "state": benchmark["state"],
+        "rows": [],
+        "reason": (
+            "no benchmark run has been executed for this id in this environment; no "
+            "leaderboard rows exist and none were estimated"
+        ),
+    }
 
 
 def _get_benchmark_or_404(benchmark_id: str) -> dict[str, object]:

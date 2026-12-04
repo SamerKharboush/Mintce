@@ -449,7 +449,7 @@ class SqlAlchemyRepository:
         with Session(self.engine) as session:
             rows = session.query(RecordRow.kind, func.count()).group_by(RecordRow.kind).all()
             by_kind = dict(rows)
-            jobs = session.query(func.count()).select_from(JobRow).scalar_one()
+            jobs = session.query(JobRow).count()
         return {
             "libraries": int(by_kind.get(LIBRARY, 0)),
             "jobs": int(jobs),
