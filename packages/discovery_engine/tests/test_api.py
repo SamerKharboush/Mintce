@@ -216,6 +216,7 @@ def test_dossiers_require_complete_traceability_and_public_uncertainty_fields():
             cofolding_score=None,
             uncertainty={"method": "test", "interval": [0.0, 1.0], "coverage": 0.9},
             abstention={"verdict": "predict", "reasons": []},
+            applicability_domain={"status": "in", "similarity": 0.8},
             training_provenance="test-only synthetic provenance",
             experimental_evidence=False,
             safe=True,

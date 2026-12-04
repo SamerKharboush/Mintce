@@ -67,6 +67,7 @@ class Repository(Protocol):
     def save_compounds(self, records: Sequence[dict[str, Any]]) -> None: ...
     def get_compound(self, compound_id: str) -> dict[str, Any] | None: ...
     def compounds_for_screening(self, screening_id: str) -> list[dict[str, Any]]: ...
+    def rejected_compounds_for_screening(self, screening_id: str) -> list[dict[str, Any]]: ...
 
     def save_prediction(self, record: dict[str, Any]) -> None: ...
     def save_predictions(self, records: Sequence[dict[str, Any]]) -> None: ...
@@ -176,6 +177,12 @@ class InMemoryRepository:
     def compounds_for_screening(self, screening_id: str) -> list[dict[str, Any]]:
         return sorted(
             (row for row in self._list(COMPOUND, screening_id) if row.get("valid")),
+            key=lambda row: row.get("position", 0),
+        )
+
+    def rejected_compounds_for_screening(self, screening_id: str) -> list[dict[str, Any]]:
+        return sorted(
+            (row for row in self._list(COMPOUND, screening_id) if row.get("valid") is False),
             key=lambda row: row.get("position", 0),
         )
 
@@ -388,6 +395,12 @@ class SqlAlchemyRepository:
     def compounds_for_screening(self, screening_id: str) -> list[dict[str, Any]]:
         return sorted(
             (row for row in self._list(COMPOUND, screening_id) if row.get("valid")),
+            key=lambda row: row.get("position", 0),
+        )
+
+    def rejected_compounds_for_screening(self, screening_id: str) -> list[dict[str, Any]]:
+        return sorted(
+            (row for row in self._list(COMPOUND, screening_id) if row.get("valid") is False),
             key=lambda row: row.get("position", 0),
         )
 

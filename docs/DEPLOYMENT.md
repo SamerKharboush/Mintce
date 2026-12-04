@@ -17,6 +17,31 @@ docker compose logs -f api web
 - API: <http://localhost:8000> (`/health/live`, `/health/ready`, `/openapi.json`).
 - Web: <http://localhost:3000>.
 - Stop: `docker compose down`.
+- Dashboard: <http://localhost:3000>. The browser talks to same-origin `/api/...` routes in the
+  Next app; those routes forward to the API using `API_BASE_URL`, so the browser never needs
+  CORS or an internal Docker hostname.
+
+## Dashboard workflow
+
+The dashboard is a real screening client, not a read-only status page. From the browser:
+
+1. Paste SMILES (one per line) and/or upload a `.smi`, `.csv` or `.txt` file, name the library
+   and submit it. The 10,000-compound limit (spec §1) is enforced in the UI and stated beside
+   the input. The browser parses the file and posts the resulting SMILES as JSON.
+2. Start screening on the created library. The returned screening id and job id are shown.
+   The button stays disabled while the API is unreachable, while the model registry reports no
+   available rung, or before a library exists; the reason is displayed next to it.
+3. Poll `/api/v1/jobs/{job_id}` through the proxy. Every recorded warning is shown, including
+   absent docking tiers, synthetic-fixture training provenance and absent ADMET data. Terminal
+   `COMPLETED_WITH_WARNINGS` is a normal outcome, not an error.
+4. Read results, review queue and a per-compound dossier. Every prediction row carries its
+   fixture-trained provenance inline, with abstention as a first-class verdict, its reasons,
+   weighted-conformal interval, applicability domain, axis verdicts and the full traceability
+   tuple. Rejected input structures appear as `invalid` rows with their reasons. No value is
+   sorted into a ranking, called safe, promising or a measured binding affinity.
+
+Deep links (`?library=…&screening=…&job=…&dossier=…`) are server-rendered from the API so a
+screening can be inspected without client-side state.
 
 `docker compose up` starts exactly `api` and `web`. The API uses a persistent SQLite volume
 at `/data/platform.db`; `postgres` and `redis` are absent because this checkout has no external
@@ -34,7 +59,7 @@ docker build -f apps/web/Dockerfile -t ai-discovery-web:ci .
 
 | Variable | Consumer | Meaning |
 |---|---|---|
-| `API_BASE_URL` | web (`apps/web/app/page.tsx`) | Base URL for `/api/v1/models`, read per request in the standalone server. Default `http://localhost:8000`; Compose sets `http://api:8000`. |
+| `API_BASE_URL` | web (`apps/web/app/page.tsx`, `app/api/[...path]/route.ts`) | Base URL for request-time model/status reads and the same-origin proxy that forwards dashboard API calls. Default `http://localhost:8000`; Compose sets `http://api:8000`. |
 | `MLFLOW_TRACKING_URI` | optional `benchmark_engine.reproduce.mlflow_archive` command | Local archive URI; unset means the archive's own default. Not used by the API. |
 | `PORT` | Next standalone server | Listen port, set to `3000` in the image. |
 | `HOSTNAME` | Next standalone server | Bind address, set to `0.0.0.0` in the image. |
@@ -52,6 +77,31 @@ accepts a SQLAlchemy URL; PostgreSQL URLs require the `psycopg2-binary` dependen
 by `discovery-engine` (installed from that package's metadata; it is not pinned in the API
 image and has never been exercised here — PostgreSQL is untested). When `DATABASE_URL` is
 unset the API writes a local SQLite file in the process temporary directory.
+
+## Library upload route
+
+`POST /api/v1/libraries` remains a JSON endpoint. The dashboard parses `.smi`, `.csv` and
+`.txt` in the browser and posts the SMILES list with a client-computed `compound_count`; the
+API still requires the count to equal the submitted SMILES length and rejects a mismatch.
+No multipart endpoint was added: one route, one contract, no file-format parser on the server.
+The 10,000-compound limit is enforced in both places.
+
+## Abstained-prediction rule
+
+One rule applies to every API surface (`/api/v1/predictions/egfr`, `/api/v1/predictions/admet`,
+`/api/v1/screenings/{id}/results`, `/api/v1/screenings/{id}/review-queue` and
+`/api/v1/compounds/{id}/dossier`): when `abstention.verdict` is `abstain` or `invalid`,
+`prediction` is `null`. `predict` and `caution` may carry the measured point estimate.
+`abstention.verdict` and `abstention.reasons` are required and shown prominently in every
+case; a calibrated weighted-conformal interval and applicability-domain status remain visible
+for an abstained prediction, while an invalid SMILES records the reason as absent uncertainty.
+The internal prediction record keeps the measured estimate for audit, but no public surface
+discloses it under an abstention verdict. This is covered by
+`tests/test_screening_api.py::test_abstained_point_estimate_is_withheld_on_every_surface`.
+
+`GET /api/v1/screenings/{id}/results` also returns `rejected[]` with each rejected input's
+`compound_id`, `original_smiles`, `position`, `reason` and `verdict: "invalid"`. The dashboard
+renders those rows as rejected structures, never as failed predictions or silent omissions.
 
 ## Storage layer
 

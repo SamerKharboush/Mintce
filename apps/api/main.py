@@ -177,8 +177,12 @@ class DossierResponse(BaseModel):
     overall_verdict: Literal["fail", "abstain", "review", "caution", "pass"]
     docking_score: float | None = Field(allow_inf_nan=False)
     cofolding_score: float | None = Field(allow_inf_nan=False)
+    # Null is the disclosed value when the abstention verdict withholds the estimate.
+    prediction: float | None = Field(default=None, allow_inf_nan=False)
     uncertainty: Uncertainty
     abstention: Abstention
+    # Absent only in dossiers written before the applicability domain was recorded here.
+    applicability_domain: ApplicabilityDomain | None = None
     training_provenance: str = Field(min_length=1)
     experimental_evidence: bool
     safe: bool
@@ -192,9 +196,20 @@ class DossierResponse(BaseModel):
         return self
 
 
+class RejectedCompound(BaseModel):
+    """An input structure rejected before prediction; never a failed screening or a score."""
+
+    compound_id: str = Field(min_length=1)
+    original_smiles: str
+    reason: str = Field(min_length=1)
+    position: int = Field(ge=0)
+    verdict: Literal["invalid"] = "invalid"
+
+
 class ScreeningResults(BaseModel):
     screening_id: str
     results: list[DossierResponse]
+    rejected: list[RejectedCompound] = Field(default_factory=list)
 
 
 class ReviewQueueResponse(BaseModel):
@@ -347,9 +362,19 @@ def _require_completed_screening(screening_id: str) -> dict[str, object]:
 @app.get("/api/v1/screenings/{screening_id}/results", response_model=ScreeningResults)
 def get_screening_results(screening_id: str) -> ScreeningResults:
     _require_completed_screening(screening_id)
+    rejected = [
+        RejectedCompound(
+            compound_id=row["compound_id"],
+            original_smiles=row["original_smiles"],
+            reason=row["invalid_reason"],
+            position=row["position"],
+        )
+        for row in _store.rejected_compounds_for_screening(screening_id)
+    ]
     return ScreeningResults(
         screening_id=screening_id,
         results=_store.dossiers_for_screening(screening_id),
+        rejected=rejected,
     )
 
 

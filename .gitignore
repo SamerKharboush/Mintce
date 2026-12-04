@@ -15,6 +15,10 @@ mlflow.db
 datasets/raw/
 datasets/curated/
 
+# Local smoke-test/uviCorn captures must stay out of version control.
+api*.out
+api*.out.err
+
 # Reproducibility gate: the COMMITTED baseline under artifacts/repro/committed/ is the
 # reference the gate compares against and must stay in version control. The run output
 # under artifacts/repro/run/ is regenerated on every gate invocation, so committing it

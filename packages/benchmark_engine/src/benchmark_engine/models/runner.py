@@ -26,6 +26,11 @@ RDKit release exposes (scope ``rdkit_217``). Each block's measured column count 
 travel in every result and card; the ladder never claims 217 when the installed set differs,
 and never lets either arm stand in for a rung's spec representation.
 
+Public integration API: :func:`fit_preprocessing` (train-only fit, inference-only transform)
+and :func:`select_columns` (representation -> measured column block). Both are re-exported
+from :mod:`benchmark_engine.models`; the underscore-prefixed names remain as aliases for
+existing callers only.
+
 Selection (spec §4.1 rank 7): the best-of rule is per endpoint and reads the fold's existing
 ``validation_ids`` only — never the test partition, never the random split alone — with the
 protocol, metric direction and tie-break recorded in ``ladder_selection.json``.
@@ -121,6 +126,7 @@ METRIC_FUNCTIONS: dict[str, Callable[[np.ndarray, np.ndarray], float]] = {
 #: averaged over the five seeds (spec §5.4). Recorded per row so a reader knows the interval
 #: describes the compounds, not the seeds.
 CI_METHOD = "compound_grouped_parent_five_seed_mean"
+
 
 #: Ladder cells trained here. Ridge is the spec §4.1 rank-1 *regression* baseline; on a
 #: classification endpoint the cell is recorded as skipped rather than substituted.
@@ -417,6 +423,7 @@ class LadderEvaluation:
 # Selection input
 # ---------------------------------------------------------------------------------------
 
+
 class SelectionOnRandomSplitError(ValueError):
     """Raised when selection is attempted on the random split alone."""
 
@@ -453,6 +460,7 @@ def selection_input(
 # ---------------------------------------------------------------------------------------
 # Per-endpoint best-of (spec §4.1 rank 7), measured on the frozen validation partition
 # ---------------------------------------------------------------------------------------
+
 
 def _validation_selection(
     table: LabelledTable,
@@ -565,9 +573,7 @@ def _validation_selection(
     def _validation_blocks(arm: str | None) -> tuple[np.ndarray, np.ndarray, int]:
         scope = ARM_SCOPE.get(arm, DESCRIPTOR_SCOPE_CURATED)
         if scope not in fold_blocks:
-            fold_blocks[scope] = _fit_preprocessing(
-                fold.train_mols, validation_mols, scope
-            )
+            fold_blocks[scope] = _fit_preprocessing(fold.train_mols, validation_mols, scope)
         return fold_blocks[scope]
 
     candidates: list[dict[str, Any]] = []
@@ -578,15 +584,11 @@ def _validation_selection(
         arm = cell.descriptor_arm
         representation = _representation_for(spec, arm)
         train_block, val_block, n_desc = _validation_blocks(arm)
-        train_X, val_X = _select_columns(
-            train_block, val_block, representation, n_desc=n_desc
-        )
+        train_X, val_X = _select_columns(train_block, val_block, representation, n_desc=n_desc)
         per_seed: list[float] = []
         undefined_reason: str | None = None
         for seed in ladder.seeds:
-            estimator = ladder.train_one(
-                cell.model, train_X, y_train, seed, descriptor_arm=arm
-            )
+            estimator = ladder.train_one(cell.model, train_X, y_train, seed, descriptor_arm=arm)
             score = _predict(estimator, val_X, task=table.task)
             if score.shape != y_validation.shape:
                 raise ValueError(
@@ -661,7 +663,8 @@ def _validation_selection(
                     if direction == "lower_is_better"
                     else winner["mean"] - candidates[1]["mean"]
                 )
-                if len(candidates) > 1 else None
+                if len(candidates) > 1
+                else None
             ),
         }
     else:
@@ -676,7 +679,8 @@ def _validation_selection(
 # Featurisation
 # ---------------------------------------------------------------------------------------
 
-def _fit_preprocessing(
+
+def fit_preprocessing(
     train_mols: Sequence[Chem.Mol],
     test_mols: Sequence[Chem.Mol],
     descriptor_scope: str = DESCRIPTOR_SCOPE_CURATED,
@@ -713,7 +717,11 @@ def _fit_preprocessing(
     return train_block, test_block, n_desc
 
 
-def _select_columns(
+#: Backwards-compatible private name; new callers use the public ``fit_preprocessing``.
+_fit_preprocessing = fit_preprocessing
+
+
+def select_columns(
     train_block: np.ndarray, test_block: np.ndarray, representation: str, *, n_desc: int
 ) -> tuple[np.ndarray, np.ndarray]:
     """Pick the featuriser's columns the rung's spec representation calls for.
@@ -739,13 +747,19 @@ def _select_columns(
         if desc_train is None or desc_test is None:
             raise ValueError("no descriptor block was produced")
         return desc_train, desc_test
-    if representation in (f"{FEATURE_DESCRIPTORS}+{FEATURE_MORGAN_FP}",
-                          f"{FEATURE_MORGAN_FP}+{FEATURE_DESCRIPTORS}",
-                          f"{FEATURE_MORGAN_FP}+{FEATURE_RDKIT_217}"):
+    if representation in (
+        f"{FEATURE_DESCRIPTORS}+{FEATURE_MORGAN_FP}",
+        f"{FEATURE_MORGAN_FP}+{FEATURE_DESCRIPTORS}",
+        f"{FEATURE_MORGAN_FP}+{FEATURE_RDKIT_217}",
+    ):
         # Arm A on a Morgan rung and the +217 arm: the block is already fp-then-descriptors,
         # where the descriptor half is the arm's own measured scope.
         return train_block, test_block
     raise ValueError(f"no feature selection for representation {representation!r}")
+
+
+#: Backwards-compatible private name; new callers use the public ``select_columns``.
+_select_columns = select_columns
 
 
 def _grouped_ci(
@@ -798,10 +812,7 @@ def _grouped_ci(
         try:
             value = float(
                 np.mean(
-                    [
-                        _draw_metric(metric, y_test[idx], scores[idx])
-                        for scores in scores_per_seed
-                    ]
+                    [_draw_metric(metric, y_test[idx], scores[idx]) for scores in scores_per_seed]
                 )
             )
         except ValueError:
@@ -845,6 +856,7 @@ def _draw_metric(metric: str, y_true: np.ndarray, y_score: np.ndarray) -> float:
 # ---------------------------------------------------------------------------------------
 # Runner
 # ---------------------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class _Fold:
@@ -1037,8 +1049,12 @@ class LadderRunner:
                                 )
                             undefined.append(
                                 _undefined(
-                                    table, split, cell.model, arm,
-                                    metric, undefined_reason,
+                                    table,
+                                    split,
+                                    cell.model,
+                                    arm,
+                                    metric,
+                                    undefined_reason,
                                 )
                             )
                         per_seed[metric].append(float(value))
@@ -1058,7 +1074,11 @@ class LadderRunner:
                     if ci_reason is not None:
                         undefined.append(
                             _undefined(
-                                table, split, cell.model, arm, metric,
+                                table,
+                                split,
+                                cell.model,
+                                arm,
+                                metric,
                                 f"confidence interval unavailable: {ci_reason}",
                             )
                         )
@@ -1124,10 +1144,7 @@ class LadderRunner:
                 f"{table.task!r}; a table is evaluated with the runner configured for its "
                 "own task"
             )
-        if (
-            self.dataset_version is not None
-            and self.dataset_version != table.dataset_version
-        ):
+        if self.dataset_version is not None and self.dataset_version != table.dataset_version:
             raise ValueError(
                 f"runner dataset_version {self.dataset_version!r} does not match the "
                 f"table's {table.dataset_version!r}; a row cannot claim a dataset version "
@@ -1244,6 +1261,7 @@ def _representation_for(spec: RungSpec, arm: str | None) -> str:
 # Helpers
 # ---------------------------------------------------------------------------------------
 
+
 def _seeds_are_five_distinct(seeds: tuple[int, ...]) -> None:
     """Phase 3 runs exactly five distinct seeds (42-46 by default), everywhere.
 
@@ -1251,9 +1269,7 @@ def _seeds_are_five_distinct(seeds: tuple[int, ...]) -> None:
     a repeated seed would silently double-weight one fit; both are refused here.
     """
     if len(seeds) != 5:
-        raise ValueError(
-            f"Phase 3 requires exactly five seeds; got {len(seeds)}: {list(seeds)}"
-        )
+        raise ValueError(f"Phase 3 requires exactly five seeds; got {len(seeds)}: {list(seeds)}")
     if len(set(seeds)) != 5:
         raise ValueError(f"seeds must be five distinct values; got {list(seeds)}")
 
@@ -1332,9 +1348,7 @@ def _metric_value(metric: str, y_true: np.ndarray, score: np.ndarray) -> float:
     return value if math.isfinite(value) else float("nan")
 
 
-def _to_seed_series(
-    target: LadderMetricTarget, *, seed_ids: list[int]
-) -> SeedSeries:
+def _to_seed_series(target: LadderMetricTarget, *, seed_ids: list[int]) -> SeedSeries:
     return aggregate_series(
         endpoint=target.endpoint,
         split=target.split,
@@ -1565,6 +1579,7 @@ def _descriptor_arms(task: str) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------------------
 # Artifact writing
 # ---------------------------------------------------------------------------------------
+
 
 def write_ladder_artifacts(evaluation: LadderEvaluation, out_dir: str | Path) -> list[str]:
     """Write the ladder run's artifacts: leaderboard rows, cards, unavailability records.

@@ -38,6 +38,8 @@ from benchmark_engine.models.runner import (
     SelectionFromTestMetricsError,
     SelectionOnRandomSplitError,
     UnavailableRung,
+    fit_preprocessing,
+    select_columns,
     write_ladder_artifacts,
 )
 from benchmark_engine.models.status import (
@@ -100,7 +102,9 @@ __all__ = [
     "artifact_present",
     "availability_for",
     "chemeleon_weight_registration",
+    "fit_preprocessing",
     "module_present",
+    "select_columns",
     "sha256_file",
     "unavailable_models",
     "write_ladder_artifacts",

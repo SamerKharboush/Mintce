@@ -67,7 +67,7 @@ def test_in_memory_repository_roundtrips_every_entity():
     assert store.predictions_for_screening(ids["screening_id"])
     assert store.dossiers_for_screening(ids["screening_id"])
     assert store.review_queue_for_screening(ids["screening_id"])
-    assert store.get_job(f"job_a")["state"] in {
+    assert store.get_job("job_a")["state"] in {
         "COMPLETED",
         "COMPLETED_WITH_WARNINGS",
     }
@@ -184,12 +184,8 @@ def test_dossier_endpoints_require_a_completed_job(monkeypatch):
 
     monkeypatch.setattr(api, "_store", _fixture_store())
     client = TestClient(app)
-    library = client.post(
-        "/api/v1/libraries", json={"name": "pending", "compound_count": 2}
-    ).json()
-    screening = client.post(
-        "/api/v1/screenings", json={"library_id": library["id"]}
-    ).json()
+    library = client.post("/api/v1/libraries", json={"name": "pending", "compound_count": 2}).json()
+    screening = client.post("/api/v1/screenings", json={"library_id": library["id"]}).json()
     assert screening["state"] == "QUEUED"
     results = client.get(f"/api/v1/screenings/{screening['screening_id']}/results")
     assert results.status_code == 409
@@ -255,3 +251,57 @@ def test_admet_predictions_abstain_without_a_labelled_dataset(endpoint, smiles):
     assert body["prediction"] is None
     assert body["abstention"]["verdict"] == "abstain"
     assert "no labelled ADMET dataset" in body["abstention"]["reasons"][0]
+
+
+def test_results_surface_rejected_structures_with_their_reasons(monkeypatch):
+    import apps.api.main as api
+
+    store = _fixture_store()
+    ids = _submit(store, "surface", ["CCO", "not-a-smiles"])
+    run_screening(ids["screening_id"], store)
+    monkeypatch.setattr(api, "_store", store)
+
+    with TestClient(app) as client:
+        payload = client.get(f"/api/v1/screenings/{ids['screening_id']}/results").json()
+
+    assert len(payload["results"]) == 1
+    assert len(payload["rejected"]) == 1
+    rejected = payload["rejected"][0]
+    assert rejected["verdict"] == "invalid"
+    assert rejected["original_smiles"] == "not-a-smiles"
+    assert rejected["reason"]
+    assert rejected["position"] == 1
+
+
+def test_abstained_point_estimate_is_withheld_on_every_surface(monkeypatch):
+    import apps.api.main as api
+
+    store = _fixture_store()
+    ids = _submit(store, "withheld", ["CCO"])
+    run_screening(ids["screening_id"], store)
+    monkeypatch.setattr(api, "_store", store)
+
+    with TestClient(app) as client:
+        prediction = client.post(
+            "/api/v1/predictions/egfr",
+            json={
+                "compound_id": "cmp_withheld",
+                "endpoint": "egfr",
+                "target_variant": "wild-type",
+                "assay_type": "biochemical_ic50",
+                "smiles": "CCO",
+            },
+        ).json()
+        results = client.get(f"/api/v1/screenings/{ids['screening_id']}/results").json()
+        review = client.get(f"/api/v1/screenings/{ids['screening_id']}/review-queue").json()
+
+    assert prediction["abstention"]["verdict"] == "abstain"
+    assert prediction["abstention"]["reasons"]
+    assert prediction["prediction"] is None
+    assert prediction["uncertainty"]["method"] == "weighted_conformal"
+
+    dossier = results["results"][0]
+    assert dossier["abstention"] == prediction["abstention"]
+    assert dossier["prediction"] is None
+    assert dossier["uncertainty"] == prediction["uncertainty"]
+    assert review["candidates"][0]["prediction"] is None

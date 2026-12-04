@@ -26,8 +26,8 @@ from typing import Any
 import numpy as np
 from benchmark_engine.datasets.catalog import load_catalog
 from benchmark_engine.datasets.curation import load_egfr_csv
+from benchmark_engine.models import fit_preprocessing, select_columns
 from benchmark_engine.models.ladder import MODEL_LADDER, RUNGS, ModelLadder
-from benchmark_engine.models.runner import _fit_preprocessing, _select_columns
 from benchmark_engine.models.status import availability_for
 from benchmark_engine.splits import random_split
 from chemops.descriptors import DESCRIPTOR_SCOPE_CURATED
@@ -241,10 +241,10 @@ def reliability_context(fixture_path: str = "") -> ReliabilityContext:
         if not cal_ids or not val_ids:
             raise ValueError("split produced an empty calibration or validation partition")
         train_mols = [mols[cid] for cid in fold.train_ids]
-        train_block, cal_block, n_desc = _fit_preprocessing(
+        train_block, cal_block, n_desc = fit_preprocessing(
             train_mols, [mols[cid] for cid in cal_ids], DESCRIPTOR_SCOPE_CURATED
         )
-        _, val_block, _ = _fit_preprocessing(
+        _, val_block, _ = fit_preprocessing(
             train_mols, [mols[cid] for cid in val_ids], DESCRIPTOR_SCOPE_CURATED
         )
         ladder = ModelLadder(endpoint="egfr_pic50", task="regression")
@@ -268,10 +268,10 @@ def reliability_context(fixture_path: str = "") -> ReliabilityContext:
                 )
                 continue
             spec = next(item for item in RUNGS if item.model == rung)
-            train_x, cal_x = _select_columns(
+            train_x, cal_x = select_columns(
                 train_block, cal_block, spec.representation, n_desc=n_desc
             )
-            val_x = _select_columns(train_block, val_block, spec.representation, n_desc=n_desc)[1]
+            val_x = select_columns(train_block, val_block, spec.representation, n_desc=n_desc)[1]
             estimator = ladder.train_one(
                 rung, train_x, y[[ids.index(cid) for cid in fold.train_ids]], FIT_SEED
             )
@@ -389,6 +389,16 @@ def _absent_uncertainty(reason: str) -> dict[str, Any]:
     return {"method": f"absent: {reason}", "interval": [0.0, 0.0], "coverage": 0.0}
 
 
+def disclosed_prediction(value: float | None, verdict: str) -> float | None:
+    """Withhold the point estimate unless the abstention verdict permits disclosure.
+
+    One rule for every API surface: ``abstain`` and ``invalid`` are answers, not failed
+    requests, but their point estimate is not published. ``predict`` and ``caution`` may
+    carry the measured estimate together with its required uncertainty and verdict.
+    """
+    return value if verdict in {"predict", "caution"} else None
+
+
 def _prediction_values(
     context: ReliabilityContext, mols: list[Chem.Mol]
 ) -> tuple[np.ndarray, dict[str, np.ndarray]]:
@@ -397,10 +407,10 @@ def _prediction_values(
         return np.empty((0, 0), dtype=np.uint8), {
             rung: np.empty(0) for rung in context.available_rungs
         }
-    _, query_block, _ = _fit_preprocessing(list(context.train_mols), mols, DESCRIPTOR_SCOPE_CURATED)
+    _, query_block, _ = fit_preprocessing(list(context.train_mols), mols, DESCRIPTOR_SCOPE_CURATED)
     values: dict[str, np.ndarray] = {}
     for rung in context.available_rungs:
-        query_x = _select_columns(
+        query_x = select_columns(
             context.train_block,
             query_block,
             context.representations[rung],
@@ -421,6 +431,7 @@ def _reliability(
             context.warnings[0] if context.warnings else "no calibrated thresholds are available"
         )
         return {
+            "point_estimate": None,
             "prediction": None,
             "interval": [0.0, 0.0],
             "coverage": 0.0,
@@ -443,7 +454,8 @@ def _reliability(
         d_star=context.thresholds.d_star,
     )
     return {
-        "prediction": float(value),
+        "point_estimate": float(value),
+        "prediction": disclosed_prediction(float(value), decision.verdict),
         "interval": [lower, upper],
         "coverage": float(context.thresholds.coverage),
         "domain": {"status": assessment.status, "similarity": float(assessment.similarity)},
@@ -516,7 +528,7 @@ def serve_prediction(
         "interval": outcome["interval"],
         "coverage": outcome["coverage"],
     }
-    if outcome["prediction"] is None:
+    if outcome["point_estimate"] is None:
         uncertainty = _absent_uncertainty("calibration job produced no thresholds")
     return {
         "compound_id": compound_id,
@@ -657,6 +669,10 @@ def _dossier(
         "overall_verdict": overall,
         "docking_score": None,
         "cofolding_score": None,
+        "prediction": disclosed_prediction(
+            prediction["prediction"], prediction["abstention"]["verdict"]
+        ),
+        "applicability_domain": prediction.get("applicability_domain"),
         "uncertainty": prediction["uncertainty"],
         "abstention": prediction["abstention"],
         "experimental_evidence": False,
@@ -896,6 +912,7 @@ def run_screening(
                 row = value_index[record["compound_id"]]
                 if record["abstention"]["verdict"] == "invalid":
                     outcome = {
+                        "point_estimate": None,
                         "prediction": None,
                         "interval": [0.0, 0.0],
                         "coverage": 0.0,
@@ -916,7 +933,7 @@ def run_screening(
                         "interval": outcome["interval"],
                         "coverage": outcome["coverage"],
                     }
-                    if outcome["prediction"] is not None
+                    if outcome["point_estimate"] is not None
                     else _absent_uncertainty(
                         "invalid SMILES"
                         if record["abstention"]["verdict"] == "invalid"
@@ -925,7 +942,10 @@ def run_screening(
                 )
                 record.update(
                     {
-                        "prediction": outcome["prediction"],
+                        # Internal record keeps the measured estimate for audit; public
+                        # disclosure is decided by the abstention verdict in ``_dossier``.
+                        "prediction": outcome["point_estimate"],
+                        "point_estimate": outcome["point_estimate"],
                         "uncertainty": uncertainty,
                         "abstention": outcome["abstention"],
                         "applicability_domain": outcome["domain"],
