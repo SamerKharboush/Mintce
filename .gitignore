@@ -6,6 +6,11 @@ __pycache__/
 .ruff_cache/
 .codeatlas/
 .claude/
+/.scratch/flagship-spec/
+/docs/
+/AGENTS.md
+/GLOSSARY.md
+/blueprint.md
 .dvc/cache/
 node_modules/
 mlruns/

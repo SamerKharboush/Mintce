@@ -178,8 +178,7 @@ $env:DATABASE_URL = "sqlite:///C:/data/molecular-intelligence.db"
 ```
 
 For a Compose deployment, run `docker compose up --build`; it uses a named SQLite volume.
-Docker images have to be built on a host with a running Docker daemon. See
-[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for deployment details and limits.
+Docker images have to be built on a host with a running Docker daemon.
 
 ## How to use
 
@@ -228,19 +227,12 @@ The reproducibility gate checks the committed fixture baseline, split manifests,
 results, and artifact completeness. It does not validate scientific claims on real-world
 datasets.
 
-## Project map
+## License
 
-- [`blueprint.md`](blueprint.md) — product rationale and domain background.
-- [`.scratch/flagship-spec/spec.md`](.scratch/flagship-spec/spec.md) — frozen engineering
-  specification.
-- [`.scratch/flagship-spec/plan.md`](.scratch/flagship-spec/plan.md) — phased implementation
-  plan.
-- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — Compose, environment variables, health
-  checks, and deployment boundaries.
-- [`AGENTS.md`](AGENTS.md) — non-negotiable scientific rules for contributors.
-- [`GLOSSARY.md`](GLOSSARY.md) and [`docs/adr/`](docs/adr/) — domain language and decisions.
+This project is available for personal and academic non-commercial use under the
+[Limited Non-Commercial License](LICENSE). Commercial use requires a separate written
+license and a fee agreed before use. Repository access or a GitHub sponsorship does not
+grant commercial rights.
 
-Required Markdown documentation and project configuration directories are deliberately kept
-in version control. `.gitignore` excludes local environments, generated caches, temporary
-captures, and runtime artifacts; it does not hide the spec, README, CI, DVC, or deployment
-documentation.
+For sponsorship, use the **Sponsor** button above. Commercial licensing requires a separate
+written agreement; sponsorship payments do not purchase a commercial license.
