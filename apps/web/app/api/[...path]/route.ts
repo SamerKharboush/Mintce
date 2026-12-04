@@ -2,13 +2,14 @@ export const dynamic = "force-dynamic";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 
-const API_BASE_URL = process.env.API_BASE_URL ?? "http://localhost:8000";
-
+// Read per request, not at module load, so the proxy follows a changed API_BASE_URL without
+// a rebuild -- the behaviour docs/DEPLOYMENT.md documents.
 function upstreamUrl(path: string[]): string {
+  const base = process.env.API_BASE_URL ?? "http://localhost:8000";
   if (path[0] === "health") {
-    return `${API_BASE_URL}/health/${path.slice(1).join("/")}`;
+    return `${base}/health/${path.slice(1).join("/")}`;
   }
-  return `${API_BASE_URL}/api/v1/${path.join("/")}`;
+  return `${base}/api/v1/${path.join("/")}`;
 }
 
 async function forward(request: Request, context: RouteContext, method: "GET" | "POST") {

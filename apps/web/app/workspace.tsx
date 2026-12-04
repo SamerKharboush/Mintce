@@ -505,6 +505,21 @@ export default function Workspace(props: Props) {
           </div>
         </div>
 
+        {results && results.rejected.length > 0 ? (
+          <p className="notice notice-recorded">
+            <strong>
+              {results.rejected.length} submitted structure
+              {results.rejected.length === 1 ? " was" : "s were"} rejected before prediction
+            </strong>{" "}
+            and {results.rejected.length === 1 ? "is" : "are"} recorded with
+            {results.rejected.length === 1 ? " its" : " their"} reason under{" "}
+            <button className="link-button" type="button" onClick={() => setActiveTab("results")}>
+              results
+            </button>
+            . A rejected input is never dropped silently and is never a failed screening.
+          </p>
+        ) : null}
+
         {activeTab === "results" ? (
           <ResultsTable results={results} onOpenDossier={(id) => void openDossier(id)} selectedId={dossier?.compound_id} />
         ) : null}

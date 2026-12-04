@@ -13,11 +13,15 @@ import type {
 
 export const dynamic = "force-dynamic";
 
-const API_BASE_URL = process.env.API_BASE_URL ?? "http://localhost:8000";
+// Read per request, not at module load, so a restarted container or a changed environment is
+// picked up without a rebuild -- the behaviour docs/DEPLOYMENT.md documents for API_BASE_URL.
+function apiBaseUrl(): string {
+  return process.env.API_BASE_URL ?? "http://localhost:8000";
+}
 
-async function load<T>(path: string): Promise<T | null> {
+async function load<T>(base: string, path: string): Promise<T | null> {
   try {
-    const response = await fetch(`${API_BASE_URL}${path}`, { cache: "no-store" });
+    const response = await fetch(`${base}${path}`, { cache: "no-store" });
     if (!response.ok) return null;
     return (await response.json()) as T;
   } catch {
@@ -35,23 +39,24 @@ export default async function Page({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
+  const apiBase = apiBaseUrl();
   const libraryId = one(params.library);
   const jobId = one(params.job);
   const screeningId = one(params.screening);
   const dossierId = one(params.dossier);
 
   const [modelsPayload, health, library, job, results, reviewQueue, dossier] = await Promise.all([
-    load<{ models: ModelAvailability[] }>("/api/v1/models"),
-    load<Health>("/health/ready"),
-    libraryId ? load<Library>(`/api/v1/libraries/${libraryId}`) : Promise.resolve(null),
-    jobId ? load<JobRecord>(`/api/v1/jobs/${jobId}`) : Promise.resolve(null),
+    load<{ models: ModelAvailability[] }>(apiBase, "/api/v1/models"),
+    load<Health>(apiBase, "/health/ready"),
+    libraryId ? load<Library>(apiBase, `/api/v1/libraries/${libraryId}`) : Promise.resolve(null),
+    jobId ? load<JobRecord>(apiBase, `/api/v1/jobs/${jobId}`) : Promise.resolve(null),
     screeningId
-      ? load<ScreeningResults>(`/api/v1/screenings/${screeningId}/results`)
+      ? load<ScreeningResults>(apiBase, `/api/v1/screenings/${screeningId}/results`)
       : Promise.resolve(null),
     screeningId
-      ? load<ReviewQueue>(`/api/v1/screenings/${screeningId}/review-queue`)
+      ? load<ReviewQueue>(apiBase, `/api/v1/screenings/${screeningId}/review-queue`)
       : Promise.resolve(null),
-    dossierId ? load<Dossier>(`/api/v1/compounds/${dossierId}/dossier`) : Promise.resolve(null),
+    dossierId ? load<Dossier>(apiBase, `/api/v1/compounds/${dossierId}/dossier`) : Promise.resolve(null),
   ]);
 
   // Keep the dossier deep link even if its screening is still running; every rendered value
@@ -69,7 +74,7 @@ export default async function Page({
   };
   return (
     <Workspace
-      apiBaseUrl={API_BASE_URL}
+      apiBaseUrl={apiBase}
       initialModels={models}
       initialModelStatus={modelStatus}
       initialHealth={health}

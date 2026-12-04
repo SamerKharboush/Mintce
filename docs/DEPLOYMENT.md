@@ -102,6 +102,8 @@ discloses it under an abstention verdict. This is covered by
 `GET /api/v1/screenings/{id}/results` also returns `rejected[]` with each rejected input's
 `compound_id`, `original_smiles`, `position`, `reason` and `verdict: "invalid"`. The dashboard
 renders those rows as rejected structures, never as failed predictions or silent omissions.
+The rejected count is disclosed in the screening-output panel whatever tab is open, so a
+rejection is visible on first paint rather than only after switching to the results table.
 
 ## Storage layer
 
