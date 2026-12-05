@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Molecular Intelligence — workflow demo</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🧪 Molecular Intelligence</h1>
+    <p class="tag">Evidence before experiments.</p>
+    <p class="lede">Drop a compound library and watch the cost-tiered triage cascade run
+      stage by stage — chemical quality, ADMET risk, target activity, structure-aware
+      scoring, and Pareto prioritisation with a per-compound evidence dossier.</p>
+    <p class="warn">Every ADMET / target / structure score here is <b>synthetic and
+      illustrative</b>. This demo shows the decision workflow and first-class abstention,
+      not real model performance or experimental results. Docking values are not binding
+      affinities. Structure parsing is approximated in-browser for the demo.</p>
+  </header>
+
+  <section class="panel">
+    <label id="drop" class="drop">
+      <span class="drop-title">Drag &amp; drop a library</span>
+      <span class="drop-sub">.smi · .txt · .csv — or click to choose a file</span>
+      <input id="file" type="file" accept=".smi,.txt,.csv" hidden />
+    </label>
+    <textarea id="smiles" spellcheck="false" rows="6"
+      placeholder="…or paste SMILES, one per line">SMILES
+CCO
+c1ccccc1O
+CC(=O)Oc1ccccc1C(=O)O
+CN1C=NC2=C1C(=O)N(C)C(=O)N2C
+invalid_smiles_xyz</textarea>
+    <button id="run" class="run">▶ Run screening</button>
+  </section>
+
+  <section id="progress" class="panel hidden">
+    <h2>Cascade progress</h2>
+    <ol id="stages" class="stages"></ol>
+  </section>
+
+  <section id="resultsWrap" class="panel hidden">
+    <h2>Ranked shortlist</h2>
+    <div class="table-scroll">
+      <table id="results">
+        <thead><tr>
+          <th>ID</th><th>Canonical SMILES</th><th>MW</th><th>ADMET</th><th>Target</th>
+          <th>Structure</th><th>Verdict</th><th>Dock</th><th>Reasons</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <details id="rejBox" class="hidden"><summary>Rejected inputs</summary><pre id="rejected"></pre></details>
+  </section>
+
+  <section id="dossierWrap" class="panel hidden">
+    <h2>Compound dossier</h2>
+    <div id="dossier" class="dossier"></div>
+  </section>
+
+  <footer>Attribution: Samer Kharboush · Research software, not medical advice.</footer>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
