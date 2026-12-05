@@ -217,8 +217,8 @@ if you use the Compose deployment.
 <summary><b>Step 1 · Clone the repository</b></summary>
 
 ```bash
-git clone https://github.com/SamerKharboush/AI-Discovery-Platform.git
-cd AI-Discovery-Platform
+git clone https://github.com/SamerKharboush/Mintce.git
+cd Mintce
 ```
 </details>
 
